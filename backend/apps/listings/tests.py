@@ -1,3 +1,236 @@
-from django.test import TestCase
+"""Listings API tests: lifecycle (§5) and the §3 permission matrix."""
 
-# Create your tests here.
+from __future__ import annotations
+
+from decimal import Decimal
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+from PIL import Image
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from apps.accounts.models import Role, User
+from apps.catalogue.models import CatalogueItem, Section, Unit
+
+from .models import Listing, ListingStatus
+
+
+def make_image(name="p.png"):
+    buf = BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, "PNG")
+    buf.seek(0)
+    return SimpleUploadedFile(name, buf.read(), content_type="image/png")
+
+
+class ListingFixtureMixin:
+    def setUp(self):
+        super().setUp()
+        self.primary = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        self.secondary = User.objects.create_user(
+            phone="9000000002", role=Role.SECONDARY_CONTROLLER, password="pass12"
+        )
+        self.farmer = User.objects.create_user(
+            phone="9000000003", role=Role.FARMER, password="pass12", name="Ravi"
+        )
+        self.other_farmer = User.objects.create_user(
+            phone="9000000005", role=Role.FARMER, password="pass12"
+        )
+        self.customer = User.objects.create_customer(phone="9000000004", password="pass12")
+
+        self.veg = Section.objects.get(slug="fruits-vegetables")
+        self.inputs = Section.objects.get(slug="inputs-micronutrients")
+        self.unit = Unit.objects.create(name="Kg", created_by=self.primary)
+        self.item = CatalogueItem.objects.create(
+            section=self.veg,
+            name_en="Potato",
+            name_ml="ഉരുളക്കിഴങ്ങ്",
+            default_unit=self.unit,
+            created_by=self.primary,
+        )
+        self.inputs_item = CatalogueItem.objects.create(
+            section=self.inputs,
+            name_en="Urea",
+            name_ml="യൂറിയ",
+            default_unit=self.unit,
+            created_by=self.primary,
+        )
+
+    def make_listing(self, seller=None, status_=ListingStatus.PENDING, stock="100", item=None):
+        return Listing.objects.create(
+            catalogue_item=item or self.item,
+            seller=seller or self.farmer,
+            unit=self.unit,
+            proposed_price=Decimal("40.00"),
+            stock_qty=Decimal(stock),
+            status=status_,
+        )
+
+    def payload(self, item=None):
+        return {
+            "catalogue_item": (item or self.item).id,
+            "unit": self.unit.id,
+            "proposed_price": "40.00",
+            "stock_qty": "100",
+        }
+
+
+class ListingCreateTests(ListingFixtureMixin, APITestCase):
+    def test_farmer_create_starts_pending_and_owned(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(reverse("listings:listing-list"), self.payload())
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        listing = Listing.objects.get()
+        self.assertEqual(listing.status, ListingStatus.PENDING)
+        self.assertEqual(listing.seller, self.farmer)
+        self.assertFalse(listing.is_department)
+
+    def test_farmer_cannot_list_in_inputs_section(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(reverse("listings:listing-list"), self.payload(self.inputs_item))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_customer_cannot_create(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(reverse("listings:listing-list"), self.payload())
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ListingVisibilityTests(ListingFixtureMixin, APITestCase):
+    def test_customer_sees_only_live(self):
+        self.make_listing(status_=ListingStatus.PENDING)
+        live = self.make_listing(status_=ListingStatus.LIVE)
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("listings:listing-list"))
+        ids = [r["id"] for r in resp.data]
+        self.assertEqual(ids, [live.id])
+
+    def test_farmer_sees_own_pending(self):
+        mine = self.make_listing(seller=self.farmer, status_=ListingStatus.PENDING)
+        self.make_listing(seller=self.other_farmer, status_=ListingStatus.PENDING)
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(reverse("listings:listing-list"))
+        ids = {r["id"] for r in resp.data}
+        self.assertIn(mine.id, ids)
+        self.assertEqual(len(ids), 1)
+
+
+class ListingLifecycleTests(ListingFixtureMixin, APITestCase):
+    def test_controller_approve_sets_live_and_price(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-approve", args=[listing.id]),
+            {"approved_price": "45.00"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, ListingStatus.LIVE)
+        self.assertEqual(listing.approved_price, Decimal("45.00"))
+
+    def test_approve_defaults_to_proposed_price(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.secondary)
+        self.client.post(reverse("listings:listing-approve", args=[listing.id]), {})
+        listing.refresh_from_db()
+        self.assertEqual(listing.approved_price, Decimal("40.00"))
+
+    def test_farmer_cannot_approve(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(reverse("listings:listing-approve", args=[listing.id]), {})
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_controller_pull_is_soft_with_reason(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE)
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-pull", args=[listing.id]),
+            {"reason": "Spoiled stock"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, ListingStatus.PULLED)
+        self.assertEqual(listing.pull_reason, "Spoiled stock")
+        # Soft delist: row still exists.
+        self.assertTrue(Listing.objects.filter(id=listing.id).exists())
+
+    def test_farmer_cannot_pull(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE)
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(
+            reverse("listings:listing-pull", args=[listing.id]), {"reason": "x"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_farmer_cannot_edit_live_listing(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE)
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.patch(
+            reverse("listings:listing-detail", args=[listing.id]),
+            {"stock_qty": "5"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_farmer_can_edit_own_pending_listing(self):
+        listing = self.make_listing(status_=ListingStatus.PENDING)
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.patch(
+            reverse("listings:listing-detail", args=[listing.id]),
+            {"stock_qty": "5"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        listing.refresh_from_db()
+        self.assertEqual(listing.stock_qty, Decimal("5"))
+
+
+class InventoryRollupTests(ListingFixtureMixin, APITestCase):
+    def test_controller_sees_aggregated_stock(self):
+        self.make_listing(seller=self.farmer, status_=ListingStatus.LIVE, stock="100")
+        self.make_listing(seller=self.other_farmer, status_=ListingStatus.LIVE, stock="50")
+        self.make_listing(status_=ListingStatus.PENDING, stock="999")  # excluded
+        self.client.force_authenticate(self.primary)
+        resp = self.client.get(reverse("listings:listing-inventory"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(Decimal(resp.data[0]["total_stock"]), Decimal("150"))
+
+    def test_farmer_cannot_access_inventory(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(reverse("listings:listing-inventory"))
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ListingPhotoTests(ListingFixtureMixin, APITestCase):
+    def test_owner_can_add_photo(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(listing.photos.count(), 1)
+
+    def test_non_owner_farmer_cannot_add_photo(self):
+        listing = self.make_listing(seller=self.farmer)
+        self.client.force_authenticate(self.other_farmer)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertIn(resp.status_code, (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND))
+
+    def test_sixth_photo_rejected(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.farmer)
+        url = reverse("listings:listing-add-photo", args=[listing.id])
+        for i in range(5):
+            self.client.post(url, {"image": make_image(f"p{i}.png")}, format="multipart")
+        resp = self.client.post(url, {"image": make_image("p6.png")}, format="multipart")
+        self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)

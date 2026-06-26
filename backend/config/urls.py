@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("api/auth/", include("apps.accounts.urls")),
     path("api/catalogue/", include("apps.catalogue.urls")),
+    path("api/listings/", include("apps.listings.urls")),
 ]
 
 if settings.DEBUG:
