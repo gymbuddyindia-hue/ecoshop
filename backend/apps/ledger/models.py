@@ -31,10 +31,13 @@ class CommissionRatio(models.Model):
     )
     farmer_pct = models.PositiveSmallIntegerField(default=settings.DEFAULT_FARMER_PCT)
     effective_from = models.DateTimeField()
+    # Null for the seeded system default; a real controller for every later change.
     set_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="commission_ratios_set",
+        null=True,
+        blank=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

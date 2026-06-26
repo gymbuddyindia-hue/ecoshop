@@ -11,12 +11,14 @@
 from __future__ import annotations
 
 from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsCustomer
+from apps.accounts.permissions import IsController, IsCustomer
+from apps.ledger.services import record_payment_confirmed
 
-from .models import Address, Fulfilment, Order
+from .models import Address, Fulfilment, Order, PaymentMode, PaymentStatus
 from .serializers import (
     AddressSerializer,
     CheckoutSerializer,
@@ -27,6 +29,7 @@ from .services import create_order
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
+CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment"}
 
 
 class AddressViewSet(viewsets.ModelViewSet):
@@ -47,9 +50,12 @@ class OrderViewSet(
     viewsets.GenericViewSet,
 ):
     def get_permissions(self):
-        # Only customers place orders; viewing is customer-own or controller-all.
+        # Only customers place orders; payment confirmation is controller-only;
+        # viewing is customer-own or controller-all.
         if self.action == "create":
             return [IsCustomer()]
+        if self.action in CONTROLLER_ORDER_ACTIONS:
+            return [IsController()]
         return [IsAuthenticated()]
 
     def get_serializer_class(self):
@@ -79,6 +85,44 @@ class OrderViewSet(
             items=serializer.validated_data["items"],
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+
+    # --- Money-confirmed events (§6). Razorpay capture will later call the same
+    # confirm_payment path via a webhook. ---
+
+    @action(detail=True, methods=["post"])
+    def collect_cash(self, request, pk=None):
+        """COD-cash: mark cash collected at the door — awaiting deposit, not yet
+        in the ledger (§6, §8). The ledger row is written only on reconcile."""
+        order = self.get_object()
+        if order.payment_mode != PaymentMode.COD_CASH:
+            return Response(
+                {"detail": "Only COD-cash orders have a cash-collection step."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        order.payment_status = PaymentStatus.AWAITING_DEPOSIT
+        order.save(update_fields=["payment_status"])
+        return Response(OrderSerializer(order).data)
+
+    @action(detail=True, methods=["post"])
+    def confirm_payment(self, request, pk=None):
+        """Money confirmed (prepaid captured / UPI confirmed / cash reconciled):
+        write the immutable ledger entries and settle the order's status."""
+        order = self.get_object()
+        entries = record_payment_confirmed(
+            order, payment_ref=request.data.get("payment_ref", "")
+        )
+        order.payment_status = (
+            PaymentStatus.RECONCILED
+            if order.payment_mode == PaymentMode.COD_CASH
+            else PaymentStatus.CAPTURED
+        )
+        order.save(update_fields=["payment_status"])
+        return Response(
+            {
+                "order": OrderSerializer(order).data,
+                "ledger_entries_written": len(entries),
+            }
+        )
 
 
 class FulfilmentViewSet(

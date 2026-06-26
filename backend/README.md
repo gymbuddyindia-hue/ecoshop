@@ -44,6 +44,24 @@ Catalogue (role-gated per §3):
 - `…/units/` — controllers create/edit; **Primary only** may delete
 - `…/items/` — controllers create/edit; everyone reads (`?section=<slug>` filter)
 
+Listings (§5 lifecycle):
+- `…/listings/` — farmer create (pending) / role-filtered list
+- `…/listings/{id}/approve|reject|pull/` — controller lifecycle actions
+- `…/listings/{id}/photos/` — upload (1–5), owner or controller
+- `…/listings/inventory/` — controller stock rollup by item
+
+Orders (§6):
+- `…/orders/addresses/` — customer manages own
+- `POST …/orders/` — checkout (cart → per-seller split); `GET` own/all
+- `…/orders/{id}/collect_cash|confirm_payment/` — controller money events
+- `…/orders/fulfilments/` — farmer delivery slices / controller all
+
+Ledger & reports (§7, §8):
+- `…/ledger/commission-ratios/` — controllers read; **Primary** adds (sum=100)
+- `…/ledger/commission-ratios/current/` — effective ratio now
+- `…/ledger/entries/` — filterable report (`date_from/date_to/section/seller/payment_mode`) with totals
+- `…/ledger/entries/export|payout|verify/` — CSV, payout sheet, hash-chain check
+
 - `GET  /admin/` — controllers' interim control surface
 
 ## Tests
