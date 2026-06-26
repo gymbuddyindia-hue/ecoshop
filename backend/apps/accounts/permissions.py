@@ -25,6 +25,14 @@ class IsPrimaryController(BasePermission):
         return bool(user and user.is_authenticated and user.is_primary_controller)
 
 
+class IsCustomer(BasePermission):
+    """A buyer placing orders."""
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_customer)
+
+
 class IsControllerOrReadOnly(BasePermission):
     """Any authenticated user may read; only controllers may write."""
 

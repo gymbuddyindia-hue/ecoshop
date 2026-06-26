@@ -1,0 +1,132 @@
+"""Serializers for the orders domain (blueprint §4, §6)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from .models import (
+    Address,
+    DeliveryStatus,
+    Fulfilment,
+    Order,
+    OrderItem,
+    PaymentMode,
+)
+
+
+class AddressSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Address
+        fields = ["id", "label", "line", "pincode", "phone"]
+        read_only_fields = ["id"]
+
+
+class OrderItemSerializer(serializers.ModelSerializer):
+    item_name = serializers.CharField(source="listing.catalogue_item.name_en", read_only=True)
+    unit_name = serializers.CharField(source="listing.unit.name", read_only=True)
+
+    class Meta:
+        model = OrderItem
+        fields = [
+            "id",
+            "listing",
+            "item_name",
+            "unit_name",
+            "qty",
+            "unit_price_at_purchase",
+            "line_total",
+        ]
+        read_only_fields = fields
+
+
+class FulfilmentItemsMixin(serializers.ModelSerializer):
+    items = OrderItemSerializer(many=True, read_only=True)
+    seller_name = serializers.CharField(source="seller.name", read_only=True)
+
+
+class OrderFulfilmentSerializer(FulfilmentItemsMixin):
+    """Fulfilment as seen inside the customer's own order."""
+
+    class Meta:
+        model = Fulfilment
+        fields = ["id", "seller", "seller_name", "delivery_status", "items"]
+        read_only_fields = fields
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    """A customer's view of their own order."""
+
+    fulfilments = OrderFulfilmentSerializer(many=True, read_only=True)
+    address_detail = AddressSerializer(source="address", read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "customer",
+            "address",
+            "address_detail",
+            "payment_mode",
+            "payment_status",
+            "total",
+            "created_at",
+            "fulfilments",
+        ]
+        read_only_fields = fields
+
+
+class CheckoutItemSerializer(serializers.Serializer):
+    listing = serializers.IntegerField()
+    qty = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+    )
+
+
+class CheckoutSerializer(serializers.Serializer):
+    """Cart checkout payload."""
+
+    address = serializers.PrimaryKeyRelatedField(queryset=Address.objects.all())
+    payment_mode = serializers.ChoiceField(choices=PaymentMode.choices)
+    items = CheckoutItemSerializer(many=True, allow_empty=False)
+
+    def validate_address(self, address: Address) -> Address:
+        if address.customer_id != self.context["request"].user.id:
+            raise serializers.ValidationError("That address is not yours.")
+        return address
+
+
+class SellerFulfilmentSerializer(FulfilmentItemsMixin):
+    """Farmer / controller view of a fulfilment.
+
+    Exposes only the minimal customer details needed to deliver (name, phone,
+    address) — the deliberate minimal-disclosure design from §12.
+    """
+
+    customer_name = serializers.CharField(source="order.customer.name", read_only=True)
+    customer_phone = serializers.CharField(source="order.customer.phone", read_only=True)
+    delivery_address = AddressSerializer(source="order.address", read_only=True)
+    payment_mode = serializers.CharField(source="order.payment_mode", read_only=True)
+    payment_status = serializers.CharField(source="order.payment_status", read_only=True)
+
+    class Meta:
+        model = Fulfilment
+        fields = [
+            "id",
+            "order",
+            "seller",
+            "seller_name",
+            "delivery_status",
+            "assigned_to",
+            "customer_name",
+            "customer_phone",
+            "delivery_address",
+            "payment_mode",
+            "payment_status",
+            "items",
+            "created_at",
+        ]
+        read_only_fields = [
+            f for f in fields if f not in {"delivery_status", "assigned_to"}
+        ]
