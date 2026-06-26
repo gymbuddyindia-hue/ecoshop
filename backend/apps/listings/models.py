@@ -1,0 +1,101 @@
+"""Listings domain: Listing, ListingPhoto (blueprint §4, §5).
+
+One farmer's potato is one Listing — its own price, stock and photos. Department
+items are Listings too, flagged with is_department (100% department commission).
+A pulled listing is soft-delisted, never hard-deleted, so order and ledger
+references survive.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+
+from apps.catalogue.models import CatalogueItem, Unit
+
+MAX_PHOTOS_PER_LISTING = 5
+
+
+class ListingStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    PENDING = "pending", "Pending approval"
+    LIVE = "live", "Live"
+    OUT_OF_STOCK = "out_of_stock", "Out of stock"
+    PULLED = "pulled", "Pulled / delisted"
+    REJECTED = "rejected", "Rejected"
+
+
+class Listing(models.Model):
+    catalogue_item = models.ForeignKey(
+        CatalogueItem, on_delete=models.PROTECT, related_name="listings"
+    )
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="listings"
+    )
+    # True for department-owned stock (created by a controller); 100% commission.
+    is_department = models.BooleanField(default=False)
+
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="listings")
+    proposed_price = models.DecimalField(
+        "Proposed price (INR)",
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
+    # Set by a controller on approval; null until the listing goes live.
+    approved_price = models.DecimalField(
+        "Approved price (INR)",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    stock_qty = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+
+    status = models.CharField(
+        max_length=20, choices=ListingStatus.choices, default=ListingStatus.DRAFT
+    )
+    # One-line reason captured on each pull, for the action log (§5 decision 4).
+    pull_reason = models.CharField(max_length=255, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["catalogue_item"]),
+            models.Index(fields=["seller"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.catalogue_item.name_en} by {self.seller} [{self.status}]"
+
+    @property
+    def sale_price(self):
+        """Price customers actually pay: approved if live, else None."""
+        return self.approved_price
+
+
+def listing_photo_path(instance: "ListingPhoto", filename: str) -> str:
+    return f"listings/{instance.listing_id}/{filename}"
+
+
+class ListingPhoto(models.Model):
+    listing = models.ForeignKey(
+        Listing, on_delete=models.CASCADE, related_name="photos"
+    )
+    image = models.ImageField(upload_to=listing_photo_path)
+    order_index = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order_index"]
+
+    def __str__(self) -> str:
+        return f"Photo {self.order_index} of listing {self.listing_id}"
