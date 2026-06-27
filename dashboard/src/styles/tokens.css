@@ -1,5 +1,5 @@
 :root {
-  /* Palette — agriculture green + warm neutrals, disciplined light surface */
+  /* Palette: agriculture green + warm neutrals, disciplined light surface */
   --color-bg: oklch(98.5% 0.006 120);
   --color-surface: oklch(100% 0 0);
   --color-surface-2: oklch(97% 0.008 130);

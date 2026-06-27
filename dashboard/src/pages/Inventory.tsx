@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { InventoryItem } from '../lib/types'
@@ -11,12 +12,12 @@ function num(value: number | string | null): number | null {
 
 function money(value: number | string | null): string {
   const n = num(value)
-  return n === null ? '—' : `₹${n.toFixed(2)}`
+  return n === null ? '-' : `₹${n.toFixed(2)}`
 }
 
 function qty(value: number | string): string {
   const n = num(value)
-  return n === null ? '—' : String(n)
+  return n === null ? '-' : String(n)
 }
 
 export function Inventory() {
@@ -24,11 +25,29 @@ export function Inventory() {
     queryKey: ['inventory'],
     queryFn: () => api<InventoryItem[]>('/api/listings/inventory/'),
   })
+  const [search, setSearch] = useState('')
+
+  const items = useMemo(() => {
+    const all = data ?? []
+    const q = search.trim().toLowerCase()
+    if (!q) return all
+    return all.filter((item) => {
+      const haystack = [
+        item.item_name,
+        item.item_name_ml,
+        item.section,
+        ...item.sellers.map((s) => s.seller_name),
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [data, search])
 
   if (isLoading) return <div className="page-state">Loading inventory…</div>
   if (error) return <div className="page-state error">Could not load inventory.</div>
 
-  const items = data ?? []
+  const total = data?.length ?? 0
 
   return (
     <div className="page">
@@ -36,16 +55,35 @@ export function Inventory() {
         <div>
           <h1>Inventory</h1>
           <p className="muted">
-            Live stock by item — who's selling it, in what unit, and the prices it lists and
+            Live stock by item: who is selling it, in what unit, and the prices it lists and
             sells at.
           </p>
         </div>
       </header>
 
+      <div className="inv-search">
+        <span className="inv-search-icon" aria-hidden>
+          🔍
+        </span>
+        <input
+          className="input"
+          type="search"
+          placeholder="Search by item or farmer name…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search inventory"
+        />
+        {search && (
+          <span className="inv-search-count muted">
+            {items.length} of {total}
+          </span>
+        )}
+      </div>
+
       {items.length === 0 && (
         <div className="card">
           <div className="empty" style={{ padding: '2.5rem' }}>
-            No live stock yet.
+            {total === 0 ? 'No live stock yet.' : 'No items match your search.'}
           </div>
         </div>
       )}

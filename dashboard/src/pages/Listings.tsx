@@ -90,7 +90,7 @@ export function Listings() {
                 </td>
                 <td>{l.seller_name || `#${l.seller}`}</td>
                 <td>₹{l.proposed_price}</td>
-                <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">—</span>}</td>
+                <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
                 <td>
                   {l.stock_qty} {l.unit_name}
                 </td>

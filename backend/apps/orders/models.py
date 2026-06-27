@@ -17,8 +17,8 @@ from apps.listings.models import Listing
 
 class PaymentMode(models.TextChoices):
     PREPAID = "prepaid", "Prepaid (Razorpay)"
-    COD_UPI = "cod_upi", "COD — UPI at delivery"
-    COD_CASH = "cod_cash", "COD — cash at delivery"
+    COD_UPI = "cod_upi", "COD: UPI at delivery"
+    COD_CASH = "cod_cash", "COD: cash at delivery"
 
 
 class PaymentStatus(models.TextChoices):
