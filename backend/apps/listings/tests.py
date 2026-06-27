@@ -59,12 +59,16 @@ class ListingFixtureMixin:
             created_by=self.primary,
         )
 
-    def make_listing(self, seller=None, status_=ListingStatus.PENDING, stock="100", item=None):
+    def make_listing(
+        self, seller=None, status_=ListingStatus.PENDING, stock="100", item=None,
+        price="40.00", approved=None,
+    ):
         return Listing.objects.create(
             catalogue_item=item or self.item,
             seller=seller or self.farmer,
             unit=self.unit,
-            proposed_price=Decimal("40.00"),
+            proposed_price=Decimal(price),
+            approved_price=Decimal(approved) if approved is not None else None,
             stock_qty=Decimal(stock),
             status=status_,
         )
@@ -188,15 +192,44 @@ class ListingLifecycleTests(ListingFixtureMixin, APITestCase):
 
 
 class InventoryRollupTests(ListingFixtureMixin, APITestCase):
-    def test_controller_sees_aggregated_stock(self):
-        self.make_listing(seller=self.farmer, status_=ListingStatus.LIVE, stock="100")
-        self.make_listing(seller=self.other_farmer, status_=ListingStatus.LIVE, stock="50")
+    def test_controller_sees_enriched_rollup(self):
+        self.make_listing(seller=self.farmer, status_=ListingStatus.LIVE, stock="100", approved="40.00")
+        self.make_listing(seller=self.other_farmer, status_=ListingStatus.LIVE, stock="50", approved="50.00")
         self.make_listing(status_=ListingStatus.PENDING, stock="999")  # excluded
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("listings:listing-inventory"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(resp.data), 1)
-        self.assertEqual(Decimal(resp.data[0]["total_stock"]), Decimal("150"))
+        row = resp.data[0]
+        self.assertEqual(Decimal(row["total_stock"]), Decimal("150"))
+        self.assertEqual(row["seller_count"], 2)
+        self.assertEqual(row["unit_name"], "Kg")
+        # Average of the two listed prices (40 + 50) / 2.
+        self.assertEqual(Decimal(row["avg_listed_price"]), Decimal("45.00"))
+        # No sales yet -> no sold average.
+        self.assertIsNone(row["avg_sold_price"])
+        # Per-seller breakdown is present.
+        self.assertEqual(len(row["sellers"]), 2)
+        self.assertIn(row["sellers"][0]["seller_name"], {"Ravi", self.other_farmer.phone})
+
+    def test_inventory_shows_average_sold_price(self):
+        from apps.orders.models import Address, PaymentMode
+        from apps.orders.services import create_order
+
+        live = self.make_listing(
+            seller=self.farmer, status_=ListingStatus.LIVE, stock="100", approved="40.00"
+        )
+        address = Address.objects.create(
+            customer=self.customer, line="x", pincode="676301", phone="9"
+        )
+        create_order(
+            customer=self.customer, address=address, payment_mode=PaymentMode.COD_CASH,
+            items=[{"listing": live.id, "qty": Decimal("2")}],
+        )
+        self.client.force_authenticate(self.primary)
+        resp = self.client.get(reverse("listings:listing-inventory"))
+        row = next(r for r in resp.data if r["catalogue_item"] == self.item.id)
+        self.assertEqual(Decimal(row["avg_sold_price"]), Decimal("40.00"))
 
     def test_farmer_cannot_access_inventory(self):
         self.client.force_authenticate(self.farmer)

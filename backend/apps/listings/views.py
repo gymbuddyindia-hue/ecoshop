@@ -8,12 +8,16 @@ ledger references survive.
 
 from __future__ import annotations
 
-from django.db.models import Sum
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db.models import Avg
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
+
+from apps.orders.models import OrderItem
 
 from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingStatus
 from .serializers import (
@@ -127,21 +131,69 @@ class ListingViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def inventory(self, request):
-        """Controller-only stock rollup by catalogue item across live listings (§5)."""
-        rows = (
+        """Controller-only stock rollup by catalogue item across live listings (§5).
+
+        Per item: unit, total live stock, seller breakdown (who listed it, how much,
+        at what price), the average listed price, and the average price the item has
+        actually been sold at (from order history).
+        """
+        cent = Decimal("0.01")
+
+        # Average price each item has actually sold at, across all order history.
+        sold_avg = {
+            row["listing__catalogue_item"]: row["avg_sold"]
+            for row in OrderItem.objects.values("listing__catalogue_item").annotate(
+                avg_sold=Avg("unit_price_at_purchase")
+            )
+        }
+
+        live = (
             Listing.objects.filter(status=ListingStatus.LIVE)
-            .values("catalogue_item", "catalogue_item__name_en")
-            .annotate(total_stock=Sum("stock_qty"))
+            .select_related("catalogue_item", "catalogue_item__section", "seller", "unit")
             .order_by("catalogue_item__name_en")
         )
-        data = [
-            {
-                "catalogue_item": r["catalogue_item"],
-                "item_name": r["catalogue_item__name_en"],
-                "total_stock": r["total_stock"],
-            }
-            for r in rows
-        ]
+
+        items: dict[int, dict] = {}
+        for listing in live:
+            item = items.setdefault(
+                listing.catalogue_item_id,
+                {
+                    "catalogue_item": listing.catalogue_item_id,
+                    "item_name": listing.catalogue_item.name_en,
+                    "item_name_ml": listing.catalogue_item.name_ml,
+                    "section": listing.catalogue_item.section.slug,
+                    "unit_name": listing.unit.name,
+                    "total_stock": Decimal("0"),
+                    "sellers": [],
+                    "_price_sum": Decimal("0"),
+                },
+            )
+            item["total_stock"] += listing.stock_qty
+            price = listing.approved_price or Decimal("0")
+            item["_price_sum"] += price
+            item["sellers"].append(
+                {
+                    "listing_id": listing.id,
+                    "seller_name": listing.seller.name or listing.seller.phone,
+                    "is_department": listing.is_department,
+                    "stock_qty": listing.stock_qty,
+                    "price": listing.approved_price,
+                    "unit_name": listing.unit.name,
+                }
+            )
+
+        data = []
+        for item_id, item in items.items():
+            count = len(item["sellers"])
+            avg_listed = (item.pop("_price_sum") / count).quantize(cent, ROUND_HALF_UP)
+            avg_sold = sold_avg.get(item_id)
+            item["seller_count"] = count
+            item["avg_listed_price"] = avg_listed
+            item["avg_sold_price"] = (
+                Decimal(avg_sold).quantize(cent, ROUND_HALF_UP) if avg_sold is not None else None
+            )
+            data.append(item)
+
         return Response(data)
 
     # --- Photo upload (1..5 per listing) ---

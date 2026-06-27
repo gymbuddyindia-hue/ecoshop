@@ -51,6 +51,9 @@ class Command(BaseCommand):
 
         # Farmer listings: one live, one pending (awaiting approval).
         live = self._listing(potato, ravi, "40.00", "40.00", "100", ListingStatus.LIVE)
+        # A second farmer selling the SAME item at a different price, so the
+        # inventory view shows a multi-seller breakdown and a meaningful average.
+        self._listing(potato, suma, "45.00", "45.00", "60", ListingStatus.LIVE)
         self._listing(tomato, suma, "30.00", None, "50", ListingStatus.PENDING)
         self._listing(honey, ravi, "250.00", "250.00", "20", ListingStatus.LIVE)
         # Department listing (100% department commission).

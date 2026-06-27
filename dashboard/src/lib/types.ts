@@ -43,8 +43,24 @@ export interface Listing {
   updated_at: string
 }
 
-export interface InventoryRow {
+export interface InventorySeller {
+  listing_id: number
+  seller_name: string
+  is_department: boolean
+  stock_qty: number | string
+  price: number | string | null
+  unit_name: string
+}
+
+export interface InventoryItem {
   catalogue_item: number
   item_name: string
-  total_stock: string
+  item_name_ml: string
+  section: string
+  unit_name: string
+  total_stock: number | string
+  seller_count: number
+  avg_listed_price: number | string
+  avg_sold_price: number | string | null
+  sellers: InventorySeller[]
 }
