@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { api, tokenStore } from '../lib/api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, ApiError, tokenStore } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { Modal } from '../components/Modal'
 import type { CommissionRatio, LedgerReport, PayoutRow, Section } from '../lib/types'
 import './table-page.css'
 import './reports.css'
@@ -38,10 +40,13 @@ function money(value: number | string): string {
 }
 
 export function Reports() {
+  const { user } = useAuth()
+  const qc = useQueryClient()
   const [tab, setTab] = useState<Tab>('ledger')
   const [draft, setDraft] = useState<Filters>(EMPTY)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [verify, setVerify] = useState<string>('')
+  const [changingRatio, setChangingRatio] = useState(false)
   const query = useMemo(() => toQuery(filters), [filters])
 
   const sections = useQuery({
@@ -90,7 +95,12 @@ export function Reports() {
           <h1>Reports</h1>
           <p className="muted">
             The immutable ledger and the farmer payout sheet. Current split:{' '}
-            {ratio.data ? `${ratio.data.department_pct}% department / ${ratio.data.farmer_pct}% farmer` : '...'}.
+            {ratio.data ? `${ratio.data.department_pct}% department / ${ratio.data.farmer_pct}% farmer` : '...'}
+            {user?.role === 'primary' && ratio.data && (
+              <button className="link-btn" onClick={() => setChangingRatio(true)}>
+                Change split
+              </button>
+            )}
           </p>
         </div>
         <div className="row-actions">
@@ -102,6 +112,14 @@ export function Reports() {
           </button>
         </div>
       </header>
+
+      {changingRatio && ratio.data && (
+        <ChangeRatioModal
+          current={ratio.data}
+          onClose={() => setChangingRatio(false)}
+          onDone={() => qc.invalidateQueries({ queryKey: ['ratio-current'] })}
+        />
+      )}
 
       {verify && (
         <div className={`verify-banner ${verify === 'valid' ? 'ok' : verify === 'checking' ? '' : 'bad'}`}>
@@ -248,6 +266,108 @@ function PayoutView({ rows, loading }: { rows?: PayoutRow[]; loading: boolean })
         )}
       </table>
     </div>
+  )
+}
+
+interface ChangeRatioProps {
+  current: CommissionRatio
+  onClose: () => void
+  onDone: () => void
+}
+
+function ChangeRatioModal({ current, onClose, onDone }: ChangeRatioProps) {
+  const [step, setStep] = useState<'edit' | 'confirm'>('edit')
+  const [dept, setDept] = useState(String(current.department_pct))
+
+  const deptNum = Number(dept)
+  const farmerNum = 100 - deptNum
+  const valid = Number.isInteger(deptNum) && deptNum >= 0 && deptNum <= 100
+  const unchanged = deptNum === current.department_pct
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api('/api/ledger/commission-ratios/', {
+        method: 'POST',
+        body: { department_pct: deptNum, farmer_pct: farmerNum },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  if (step === 'edit') {
+    return (
+      <Modal title="Change commission split" onClose={onClose}>
+        <p className="muted">
+          Set the department's percentage. The farmer's share is the remainder. This is the cut
+          the department keeps on every farmer sale.
+        </p>
+        <label className="field">
+          <span>Department share (%)</span>
+          <input
+            className="input"
+            type="number"
+            min="0"
+            max="100"
+            value={dept}
+            onChange={(e) => setDept(e.target.value)}
+            autoFocus
+          />
+        </label>
+        <div className="ratio-preview">
+          <span>
+            Department <strong>{valid ? deptNum : '-'}%</strong>
+          </span>
+          <span>
+            Farmer <strong>{valid ? farmerNum : '-'}%</strong>
+          </span>
+        </div>
+        <div className="modal-actions">
+          <button className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => setStep('confirm')}
+            disabled={!valid || unchanged}
+          >
+            Continue
+          </button>
+        </div>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal title="Confirm the new split" onClose={onClose}>
+      <div className="ratio-warning">
+        <strong>Please read before confirming.</strong>
+        <ul>
+          <li>
+            All <strong>future</strong> orders will use {deptNum}% department / {farmerNum}% farmer.
+          </li>
+          <li>
+            <strong>Past orders are not affected</strong> and keep the split they were placed under.
+          </li>
+          <li>This takes effect immediately and is recorded against your account.</li>
+        </ul>
+      </div>
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={() => setStep('edit')}>
+          Back
+        </button>
+        <button
+          className="btn btn-danger"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending}
+        >
+          Confirm change to {deptNum}% / {farmerNum}%
+        </button>
+      </div>
+    </Modal>
   )
 }
 
