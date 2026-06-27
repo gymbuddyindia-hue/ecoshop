@@ -1,0 +1,84 @@
+.login-screen {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: 100%;
+}
+
+.login-art {
+  background: linear-gradient(155deg, var(--color-accent) 0%, oklch(38% 0.1 155) 100%);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4rem;
+  position: relative;
+  overflow: hidden;
+}
+.login-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(oklch(100% 0 0 / 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(160deg, black, transparent 70%);
+}
+.login-mark {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+}
+.login-art h2 {
+  font-size: 2.4rem;
+  letter-spacing: -0.02em;
+}
+.login-art p {
+  margin-top: 0.5rem;
+  opacity: 0.85;
+  max-width: 28ch;
+}
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+.login-form {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.login-form h1 {
+  font-size: var(--text-2xl);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.field span {
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+.login-submit {
+  justify-content: center;
+  padding: 0.7rem;
+  margin-top: 0.3rem;
+}
+.login-error {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 760px) {
+  .login-screen {
+    grid-template-columns: 1fr;
+  }
+  .login-art {
+    padding: 2.5rem;
+    min-height: 30vh;
+  }
+}

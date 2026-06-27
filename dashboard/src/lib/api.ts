@@ -1,0 +1,108 @@
+/**
+ * Minimal API client for the EcoShop backend.
+ *
+ * Holds the JWT access/refresh tokens, attaches the bearer token, and transparently
+ * refreshes once on a 401 before failing. Same-origin in dev via the Vite proxy.
+ */
+
+const ACCESS_KEY = 'ecoshop_access'
+const REFRESH_KEY = 'ecoshop_refresh'
+
+export class ApiError extends Error {
+  status: number
+  data: unknown
+  constructor(status: number, data: unknown, message: string) {
+    super(message)
+    this.status = status
+    this.data = data
+  }
+}
+
+export const tokenStore = {
+  get access(): string | null {
+    return localStorage.getItem(ACCESS_KEY)
+  },
+  get refresh(): string | null {
+    return localStorage.getItem(REFRESH_KEY)
+  },
+  set(access: string, refresh?: string): void {
+    localStorage.setItem(ACCESS_KEY, access)
+    if (refresh) localStorage.setItem(REFRESH_KEY, refresh)
+  },
+  clear(): void {
+    localStorage.removeItem(ACCESS_KEY)
+    localStorage.removeItem(REFRESH_KEY)
+  },
+}
+
+function messageFromBody(status: number, body: unknown): string {
+  if (body && typeof body === 'object') {
+    const obj = body as Record<string, unknown>
+    if (typeof obj.detail === 'string') return obj.detail
+    const first = Object.values(obj)[0]
+    if (Array.isArray(first) && typeof first[0] === 'string') return first[0]
+    if (typeof first === 'string') return first
+  }
+  return `Request failed (${status})`
+}
+
+async function refreshAccess(): Promise<boolean> {
+  const refresh = tokenStore.refresh
+  if (!refresh) return false
+  const res = await fetch('/api/auth/token/refresh/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh }),
+  })
+  if (!res.ok) return false
+  const data = (await res.json()) as { access: string }
+  tokenStore.set(data.access)
+  return true
+}
+
+interface RequestOptions {
+  method?: string
+  body?: unknown
+  retry?: boolean
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, retry = true } = options
+  const headers: Record<string, string> = {}
+  const access = tokenStore.access
+  if (access) headers.Authorization = `Bearer ${access}`
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+
+  if (res.status === 401 && retry && (await refreshAccess())) {
+    return api<T>(path, { ...options, retry: false })
+  }
+
+  if (res.status === 204) return undefined as T
+
+  const text = await res.text()
+  const data = text ? JSON.parse(text) : null
+  if (!res.ok) {
+    throw new ApiError(res.status, data, messageFromBody(res.status, data))
+  }
+  return data as T
+}
+
+export async function login(phone: string, password: string): Promise<void> {
+  const res = await fetch('/api/auth/token/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, password }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new ApiError(res.status, data, 'Wrong mobile number or password.')
+  }
+  const data = (await res.json()) as { access: string; refresh: string }
+  tokenStore.set(data.access, data.refresh)
+}

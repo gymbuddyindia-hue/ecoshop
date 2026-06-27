@@ -1,0 +1,44 @@
+:root {
+  /* Palette — agriculture green + warm neutrals, disciplined light surface */
+  --color-bg: oklch(98.5% 0.006 120);
+  --color-surface: oklch(100% 0 0);
+  --color-surface-2: oklch(97% 0.008 130);
+  --color-border: oklch(90% 0.01 130);
+  --color-text: oklch(25% 0.02 150);
+  --color-text-muted: oklch(52% 0.02 150);
+
+  --color-accent: oklch(52% 0.13 150);        /* deep field green */
+  --color-accent-hover: oklch(46% 0.13 150);
+  --color-accent-soft: oklch(94% 0.04 150);
+
+  --color-warn: oklch(72% 0.15 75);           /* pending amber */
+  --color-warn-soft: oklch(95% 0.05 80);
+  --color-danger: oklch(55% 0.18 25);
+  --color-danger-soft: oklch(95% 0.04 25);
+  --color-info-soft: oklch(95% 0.03 230);
+  --color-live: oklch(55% 0.14 155);
+  --color-live-soft: oklch(94% 0.05 155);
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-xs: 0.78rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.18rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+
+  /* Spacing & shape */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px oklch(20% 0.02 150 / 0.06);
+  --shadow: 0 4px 16px oklch(20% 0.02 150 / 0.08);
+  --shadow-lg: 0 12px 40px oklch(20% 0.02 150 / 0.12);
+
+  --sidebar-w: 248px;
+  --header-h: 64px;
+
+  --duration: 160ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}

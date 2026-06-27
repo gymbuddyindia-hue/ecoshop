@@ -89,11 +89,43 @@ splitting, and the ledger's integrity.
 
 ---
 
-## Dashboard (Phase 2) & Android app (Phases 3–4)
+## Dashboard (Phase 2) — how to look at it
 
-These are inherently visual. When built:
-- **Dashboard** runs with `npm run dev` and opens in your browser — you log in as a
-  controller and click through the real UI.
-- **Android app** runs in an emulator or on your phone via a debug build.
+The controllers' real web UI (React). It talks to the backend, so **start the
+backend first** (above), then:
 
-I'll add per-phase run steps here as each is built.
+### 1. Start the dashboard (PowerShell)
+
+```powershell
+cd C:\GymBuddyIndia\Apps\Eco-Shop\dashboard
+npm install        # first time only
+npm run dev
+```
+
+Open **http://127.0.0.1:5173** in your browser.
+
+### 2. Sign in
+
+Use a **controller** account (farmers/customers can't use the dashboard):
+
+| Role | Mobile | Password |
+|------|--------|----------|
+| Primary Controller | 9000000001 | demo1234 |
+| Secondary Controller | 9000000002 | demo1234 |
+
+### What to try (manual test checklist)
+
+- [ ] **Listings → Pending filter**: find the pending listing, click **Approve**,
+      set a final price, **Approve & go live** — watch it flip to Live.
+- [ ] On a Live listing, click **Pull**, enter a reason — it leaves the customer
+      view (soft delist).
+- [ ] As **Primary**, note the extra **Re-price** button on live listings
+      (Secondary doesn't get override re-pricing).
+- [ ] **Inventory**: live stock summed by item.
+
+> Re-run `python manage.py seed_demo` anytime to restore a fresh pending listing.
+
+### Android app (Phases 3–4)
+
+Built later; runs in an emulator or on your phone via a debug build. Steps added
+when that phase starts.

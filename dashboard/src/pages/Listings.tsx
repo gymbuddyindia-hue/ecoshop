@@ -1,0 +1,243 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import type { Listing, ListingStatus } from '../lib/types'
+import { Modal } from '../components/Modal'
+import './listings.css'
+
+const FILTERS: { value: ListingStatus | 'all'; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'live', label: 'Live' },
+  { value: 'out_of_stock', label: 'Out of stock' },
+  { value: 'pulled', label: 'Pulled' },
+  { value: 'rejected', label: 'Rejected' },
+]
+
+function statusLabel(s: ListingStatus): string {
+  return s.replace(/_/g, ' ')
+}
+
+export function Listings() {
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
+  const [approving, setApproving] = useState<Listing | null>(null)
+  const [pulling, setPulling] = useState<Listing | null>(null)
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['listings'],
+    queryFn: () => api<Listing[]>('/api/listings/'),
+  })
+
+  const rows = useMemo(() => {
+    if (!data) return []
+    return filter === 'all' ? data : data.filter((l) => l.status === filter)
+  }, [data, filter])
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['listings'] })
+
+  const reject = useMutation({
+    mutationFn: (l: Listing) => api(`/api/listings/${l.id}/reject/`, { method: 'POST' }),
+    onSuccess: refresh,
+  })
+
+  if (isLoading) return <div className="page-state">Loading listings…</div>
+  if (error) return <div className="page-state error">Could not load listings.</div>
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>Listings</h1>
+          <p className="muted">Approve and price farmer produce, or pull a listing from sale.</p>
+        </div>
+      </header>
+
+      <div className="filter-row">
+        {FILTERS.map((f) => (
+          <button
+            key={f.value}
+            className={`chip${filter === f.value ? ' is-active' : ''}`}
+            onClick={() => setFilter(f.value)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="card">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Seller</th>
+              <th>Proposed</th>
+              <th>Approved</th>
+              <th>Stock</th>
+              <th>Status</th>
+              <th aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((l) => (
+              <tr key={l.id}>
+                <td>
+                  <strong>{l.item_name}</strong>
+                  {l.is_department && <span className="tag-dept">Dept</span>}
+                  <div className="muted small">{l.section.replace(/-/g, ' ')}</div>
+                </td>
+                <td>{l.seller_name || `#${l.seller}`}</td>
+                <td>₹{l.proposed_price}</td>
+                <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">—</span>}</td>
+                <td>
+                  {l.stock_qty} {l.unit_name}
+                </td>
+                <td>
+                  <span className={`pill pill-${l.status}`}>{statusLabel(l.status)}</span>
+                </td>
+                <td className="row-actions">
+                  {l.status === 'pending' && (
+                    <>
+                      <button className="btn btn-primary btn-sm" onClick={() => setApproving(l)}>
+                        Approve
+                      </button>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => reject.mutate(l)}
+                        disabled={reject.isPending}
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                  {(l.status === 'live' || l.status === 'out_of_stock') && (
+                    <>
+                      {user?.role === 'primary' && (
+                        <button className="btn btn-ghost btn-sm" onClick={() => setApproving(l)}>
+                          Re-price
+                        </button>
+                      )}
+                      <button className="btn btn-danger btn-sm" onClick={() => setPulling(l)}>
+                        Pull
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="empty">
+                  No listings in this view.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {approving && (
+        <ApproveModal listing={approving} onClose={() => setApproving(null)} onDone={refresh} />
+      )}
+      {pulling && (
+        <PullModal listing={pulling} onClose={() => setPulling(null)} onDone={refresh} />
+      )}
+    </div>
+  )
+}
+
+interface DialogProps {
+  listing: Listing
+  onClose: () => void
+  onDone: () => void
+}
+
+function ApproveModal({ listing, onClose, onDone }: DialogProps) {
+  const [price, setPrice] = useState(listing.approved_price ?? listing.proposed_price)
+  const mutation = useMutation({
+    mutationFn: () =>
+      api(`/api/listings/${listing.id}/approve/`, {
+        method: 'POST',
+        body: { approved_price: price },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+
+  const live = listing.status === 'live'
+  return (
+    <Modal title={live ? 'Re-price listing' : 'Approve & set price'} onClose={onClose}>
+      <p className="muted">
+        {listing.item_name} · proposed ₹{listing.proposed_price} by {listing.seller_name}
+      </p>
+      <label className="field">
+        <span>Final price (₹)</span>
+        <input
+          className="input"
+          type="number"
+          step="0.01"
+          min="0"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          autoFocus
+        />
+      </label>
+      {mutation.isError && <div className="login-error">Could not save. Check the price.</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn btn-primary" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+          {live ? 'Update price' : 'Approve & go live'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function PullModal({ listing, onClose, onDone }: DialogProps) {
+  const [reason, setReason] = useState('')
+  const mutation = useMutation({
+    mutationFn: () =>
+      api(`/api/listings/${listing.id}/pull/`, { method: 'POST', body: { reason } }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+
+  return (
+    <Modal title="Pull listing from sale" onClose={onClose}>
+      <p className="muted">
+        {listing.item_name} by {listing.seller_name} will be hidden from customers. The record is
+        kept; this is a soft delist.
+      </p>
+      <label className="field">
+        <span>Reason (kept in the action log)</span>
+        <input
+          className="input"
+          placeholder="e.g. Farmer requested removal"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          autoFocus
+        />
+      </label>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-danger"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || reason.trim().length === 0}
+        >
+          Pull listing
+        </button>
+      </div>
+    </Modal>
+  )
+}

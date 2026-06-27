@@ -1,0 +1,47 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider, useAuth } from './lib/auth'
+import { Layout } from './components/Layout'
+import { Login } from './pages/Login'
+import { Listings } from './pages/Listings'
+import { Inventory } from './pages/Inventory'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+})
+
+function Protected() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="page-state">Loading…</div>
+  if (!user) return <Navigate to="/login" replace />
+  // Only controllers use the dashboard.
+  if (user.role !== 'primary' && user.role !== 'secondary') {
+    return <div className="page-state error">This dashboard is for controllers only.</div>
+  }
+  return <Layout />
+}
+
+function LoginRoute() {
+  const { user } = useAuth()
+  if (user) return <Navigate to="/listings" replace />
+  return <Login />
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            <Route element={<Protected />}>
+              <Route path="/listings" element={<Listings />} />
+              <Route path="/inventory" element={<Inventory />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/listings" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  )
+}

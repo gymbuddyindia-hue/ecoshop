@@ -1,0 +1,134 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) 1fr;
+  min-height: 100%;
+}
+
+.sidebar {
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 1rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.4rem 0.5rem 1.25rem;
+}
+.brand-mark {
+  font-size: 1.6rem;
+  background: var(--color-accent-soft);
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+}
+.brand strong {
+  display: block;
+  font-size: var(--text-lg);
+}
+.brand-sub {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  color: var(--color-text-muted);
+  transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+.nav-item:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.nav-item.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+}
+.nav-icon {
+  font-size: 1.05rem;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  font-size: var(--text-xs);
+  padding: 0.5rem;
+  line-height: 1.5;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.user-meta {
+  text-align: right;
+  line-height: 1.25;
+}
+.user-meta strong {
+  font-size: var(--text-sm);
+}
+.user-meta span {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.content {
+  padding: 2rem;
+  flex: 1;
+}
+
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+  .sidebar-foot {
+    display: none;
+  }
+  .nav {
+    flex-direction: row;
+  }
+}
