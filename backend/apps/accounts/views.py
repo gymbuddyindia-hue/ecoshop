@@ -5,10 +5,19 @@ Login itself is the JWT token endpoint in config/urls.py (phone + password).
 
 from __future__ import annotations
 
-from rest_framework import generics, permissions
+from rest_framework import generics, mixins, permissions, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .serializers import CustomerSignupSerializer, UserSerializer
+from .models import Role, User
+from .permissions import IsController
+from .serializers import (
+    CustomerSignupSerializer,
+    FarmerSerializer,
+    FarmerWriteSerializer,
+    SetPasswordSerializer,
+    UserSerializer,
+)
 
 
 class CustomerSignupView(generics.CreateAPIView):
@@ -16,6 +25,35 @@ class CustomerSignupView(generics.CreateAPIView):
 
     serializer_class = CustomerSignupSerializer
     permission_classes = [permissions.AllowAny]
+
+
+class FarmerViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Controllers add and manage farmer accounts (§3). No delete: farmers are
+    deactivated (is_active=False), never removed, so their listings/orders survive."""
+
+    permission_classes = [IsController]
+    http_method_names = ["get", "post", "patch", "head", "options"]
+    queryset = User.objects.filter(role=Role.FARMER).order_by("name", "phone")
+
+    def get_serializer_class(self):
+        if self.action in {"create", "update", "partial_update"}:
+            return FarmerWriteSerializer
+        return FarmerSerializer
+
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request, pk=None):
+        farmer = self.get_object()
+        serializer = SetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        farmer.set_password(serializer.validated_data["password"])
+        farmer.save(update_fields=["password"])
+        return Response({"detail": "Password updated."})
 
 
 class MeView(generics.RetrieveAPIView):

@@ -1,0 +1,29 @@
+.cat-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.6fr) 1.4fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.cat-panel {
+  padding: 0.5rem 0 0;
+  overflow: hidden;
+}
+.cat-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1.1rem 0.75rem;
+}
+.cat-panel-head h2 {
+  font-size: var(--text-lg);
+}
+.cat-note {
+  padding: 0.75rem 1.1rem;
+}
+
+@media (max-width: 860px) {
+  .cat-grid {
+    grid-template-columns: 1fr;
+  }
+}

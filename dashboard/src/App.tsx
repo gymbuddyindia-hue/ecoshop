@@ -5,6 +5,8 @@ import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { Listings } from './pages/Listings'
 import { Inventory } from './pages/Inventory'
+import { Catalogue } from './pages/Catalogue'
+import { Farmers } from './pages/Farmers'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -37,6 +39,8 @@ export function App() {
             <Route element={<Protected />}>
               <Route path="/listings" element={<Listings />} />
               <Route path="/inventory" element={<Inventory />} />
+              <Route path="/catalogue" element={<Catalogue />} />
+              <Route path="/farmers" element={<Farmers />} />
             </Route>
             <Route path="*" element={<Navigate to="/listings" replace />} />
           </Routes>

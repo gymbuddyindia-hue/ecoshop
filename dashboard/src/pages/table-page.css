@@ -1,0 +1,55 @@
+/* Shared primitives for the list/table-style admin pages. */
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.page-head h1 {
+  font-size: var(--text-2xl);
+}
+.page-head p {
+  margin-top: 0.25rem;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.small {
+  font-size: var(--text-xs);
+}
+
+.tag-dept {
+  display: inline-block;
+  margin-left: 0.45rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--color-info-soft);
+  color: oklch(45% 0.1 240);
+  vertical-align: middle;
+}
+
+.empty {
+  text-align: center;
+  color: var(--color-text-muted);
+  padding: 2.5rem 1rem !important;
+}
+
+.page-state {
+  padding: 3rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.page-state.error {
+  color: var(--color-danger);
+}

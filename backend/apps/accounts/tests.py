@@ -73,6 +73,71 @@ class CustomerSignupTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class FarmerManagementTests(APITestCase):
+    def setUp(self):
+        self.primary = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        self.secondary = User.objects.create_user(
+            phone="9000000002", role=Role.SECONDARY_CONTROLLER, password="pass12"
+        )
+        self.customer = User.objects.create_customer(phone="9000000009", password="pass12")
+
+    def test_controller_can_create_farmer(self):
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("farmer-list"),
+            {"phone": "9876500001", "name": "Ravi", "password": "field1"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        farmer = User.objects.get(phone="9876500001")
+        self.assertEqual(farmer.role, Role.FARMER)
+        self.assertTrue(farmer.check_password("field1"))
+
+    def test_customer_cannot_create_farmer(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(
+            reverse("farmer-list"), {"phone": "9876500002", "password": "field1"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_list_only_returns_farmers(self):
+        User.objects.create_user(phone="9876500003", role=Role.FARMER, password="pw1234")
+        self.client.force_authenticate(self.primary)
+        resp = self.client.get(reverse("farmer-list"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]["phone"], "9876500003")
+
+    def test_deactivate_farmer(self):
+        farmer = User.objects.create_user(phone="9876500004", role=Role.FARMER, password="pw1234")
+        self.client.force_authenticate(self.primary)
+        resp = self.client.patch(
+            reverse("farmer-detail", args=[farmer.id]), {"is_active": False}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        farmer.refresh_from_db()
+        self.assertFalse(farmer.is_active)
+
+    def test_reset_password(self):
+        farmer = User.objects.create_user(phone="9876500005", role=Role.FARMER, password="old123")
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("farmer-reset-password", args=[farmer.id]), {"password": "new456"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        farmer.refresh_from_db()
+        self.assertTrue(farmer.check_password("new456"))
+
+    def test_duplicate_phone_rejected(self):
+        User.objects.create_user(phone="9876500006", role=Role.FARMER, password="pw1234")
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("farmer-list"), {"phone": "9876500006", "password": "field1"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 class LoginAndMeTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_customer(

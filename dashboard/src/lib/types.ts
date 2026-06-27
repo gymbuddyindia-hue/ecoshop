@@ -43,6 +43,43 @@ export interface Listing {
   updated_at: string
 }
 
+export interface Farmer {
+  id: number
+  phone: string
+  name: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface Section {
+  id: number
+  slug: string
+  name_ml: string
+  name_en: string
+  farmer_allowed: boolean
+  order_index: number
+}
+
+export interface Unit {
+  id: number
+  name: string
+  is_active: boolean
+  created_by: number
+  created_at: string
+}
+
+export interface CatalogueItem {
+  id: number
+  section: number
+  section_name: string
+  name_ml: string
+  name_en: string
+  default_unit: number
+  is_active: boolean
+  created_by: number
+  created_at: string
+}
+
 export interface InventorySeller {
   listing_id: number
   seller_name: string

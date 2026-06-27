@@ -5,6 +5,8 @@ import './layout.css'
 const NAV = [
   { to: '/listings', label: 'Listings', icon: '🧺' },
   { to: '/inventory', label: 'Inventory', icon: '📦' },
+  { to: '/catalogue', label: 'Catalogue', icon: '📒' },
+  { to: '/farmers', label: 'Farmers', icon: '🧑‍🌾' },
 ]
 
 export function Layout() {
