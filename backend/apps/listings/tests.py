@@ -102,6 +102,16 @@ class ListingCreateTests(ListingFixtureMixin, APITestCase):
         resp = self.client.post(reverse("listings:listing-list"), self.payload())
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_controller_department_listing_goes_live(self):
+        self.client.force_authenticate(self.secondary)
+        payload = {**self.payload(self.inputs_item), "is_department": True}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        listing = Listing.objects.get()
+        self.assertTrue(listing.is_department)
+        self.assertEqual(listing.status, ListingStatus.LIVE)
+        self.assertEqual(listing.approved_price, Decimal("40.00"))
+
 
 class ListingVisibilityTests(ListingFixtureMixin, APITestCase):
     def test_customer_sees_only_live(self):

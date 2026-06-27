@@ -91,9 +91,18 @@ class ListingViewSet(viewsets.ModelViewSet):
         return base
 
     def perform_create(self, serializer):
-        # New listings always start pending; going live is the explicit approve
-        # action so there is always an audit trail.
-        serializer.save(seller=self.request.user, status=ListingStatus.PENDING)
+        user = self.request.user
+        # A controller listing department stock is the pricing authority, so the
+        # listing goes live immediately at the price they set. Farmer listings
+        # start pending and a controller approves them (the audit trail).
+        if user.is_controller and serializer.validated_data.get("is_department"):
+            serializer.save(
+                seller=user,
+                status=ListingStatus.LIVE,
+                approved_price=serializer.validated_data["proposed_price"],
+            )
+        else:
+            serializer.save(seller=user, status=ListingStatus.PENDING)
 
     # --- Controller lifecycle actions (§5) ---
 

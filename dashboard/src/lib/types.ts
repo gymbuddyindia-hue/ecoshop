@@ -80,6 +80,47 @@ export interface CatalogueItem {
   created_at: string
 }
 
+export interface LedgerEntry {
+  id: number
+  timestamp: string
+  order: number
+  item_name: string
+  section: string
+  seller: number
+  seller_name: string
+  gross_amount: string
+  department_share: string
+  farmer_share: string
+  payment_mode: string
+  payment_ref: string
+}
+
+export interface LedgerReport {
+  count: number
+  totals: {
+    gross: number | string
+    department: number | string
+    farmer: number | string
+  }
+  entries: LedgerEntry[]
+}
+
+export interface PayoutRow {
+  seller: number
+  seller_name: string
+  seller_phone: string
+  total_owed: number | string
+}
+
+export interface CommissionRatio {
+  id: number
+  department_pct: number
+  farmer_pct: number
+  effective_from: string
+  set_by: number | null
+  created_at: string
+}
+
 export interface InventorySeller {
   listing_id: number
   seller_name: string

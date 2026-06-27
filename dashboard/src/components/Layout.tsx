@@ -7,6 +7,7 @@ const NAV = [
   { to: '/inventory', label: 'Inventory', icon: '📦' },
   { to: '/catalogue', label: 'Catalogue', icon: '📒' },
   { to: '/farmers', label: 'Farmers', icon: '🧑‍🌾' },
+  { to: '/reports', label: 'Reports', icon: '📊' },
 ]
 
 export function Layout() {

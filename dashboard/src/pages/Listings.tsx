@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { Listing, ListingStatus } from '../lib/types'
+import type { CatalogueItem, Listing, ListingStatus } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './listings.css'
 
@@ -25,6 +25,7 @@ export function Listings() {
   const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
   const [approving, setApproving] = useState<Listing | null>(null)
   const [pulling, setPulling] = useState<Listing | null>(null)
+  const [addingDept, setAddingDept] = useState(false)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings'],
@@ -53,6 +54,9 @@ export function Listings() {
           <h1>Listings</h1>
           <p className="muted">Approve and price farmer produce, or pull a listing from sale.</p>
         </div>
+        <button className="btn btn-primary" onClick={() => setAddingDept(true)}>
+          + Add department item
+        </button>
       </header>
 
       <div className="filter-row">
@@ -144,7 +148,84 @@ export function Listings() {
       {pulling && (
         <PullModal listing={pulling} onClose={() => setPulling(null)} onDone={refresh} />
       )}
+      {addingDept && (
+        <AddDepartmentItemModal onClose={() => setAddingDept(false)} onDone={refresh} />
+      )}
     </div>
+  )
+}
+
+function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { data: items } = useQuery({
+    queryKey: ['items'],
+    queryFn: () => api<CatalogueItem[]>('/api/catalogue/items/'),
+  })
+  const [itemId, setItemId] = useState<number | ''>('')
+  const [price, setPrice] = useState('')
+  const [stock, setStock] = useState('')
+
+  const selected = items?.find((it) => it.id === itemId)
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api('/api/listings/', {
+        method: 'POST',
+        body: {
+          catalogue_item: itemId,
+          unit: selected?.default_unit,
+          proposed_price: price,
+          stock_qty: stock,
+          is_department: true,
+        },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  return (
+    <Modal title="Add department item" onClose={onClose}>
+      <p className="muted">
+        Department stock you list goes live immediately at the price you set (100% to the
+        department).
+      </p>
+      <label className="field">
+        <span>Item</span>
+        <select className="input" value={itemId} onChange={(e) => setItemId(Number(e.target.value))}>
+          <option value="">Choose an item…</option>
+          {(items ?? []).map((it) => (
+            <option key={it.id} value={it.id}>
+              {it.name_en} ({it.section_name})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Price (₹)</span>
+        <input className="input" type="number" step="0.01" min="0" value={price}
+          onChange={(e) => setPrice(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Stock quantity</span>
+        <input className="input" type="number" step="0.01" min="0" value={stock}
+          onChange={(e) => setStock(e.target.value)} />
+      </label>
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || !itemId || !price || !stock}
+        >
+          List item
+        </button>
+      </div>
+    </Modal>
   )
 }
 
