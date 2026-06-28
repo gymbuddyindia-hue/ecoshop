@@ -1,0 +1,4 @@
+<resources>
+    <!-- Base theme; the UI itself is drawn by Compose Material 3. -->
+    <style name="Theme.EcoShopFarmer" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

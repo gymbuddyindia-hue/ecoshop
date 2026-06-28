@@ -22,12 +22,14 @@ dist/
 
 # --- Android ---
 /android/.gradle/
-/android/build/
+android/**/build/
 /android/local.properties
 /android/.idea/
+/android/.kotlin/
 *.apk
 *.aab
 *.keystore
+# Keep the Gradle wrapper jar tracked (needed to build); it is not a build artifact.
 
 # --- Editors / OS ---
 .idea/
