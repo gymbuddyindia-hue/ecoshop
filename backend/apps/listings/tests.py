@@ -250,6 +250,50 @@ class InventoryRollupTests(ListingFixtureMixin, APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
 
+class PriceHintTests(ListingFixtureMixin, APITestCase):
+    def _url(self, item):
+        return f'{reverse("listings:listing-price-hint")}?catalogue_item={item.id}'
+
+    def test_market_average_and_department_price(self):
+        self.make_listing(seller=self.farmer, status_=ListingStatus.LIVE, approved="40.00")
+        self.make_listing(seller=self.other_farmer, status_=ListingStatus.LIVE, approved="50.00")
+        Listing.objects.create(
+            catalogue_item=self.item, seller=self.secondary, unit=self.unit,
+            proposed_price=Decimal("60.00"), approved_price=Decimal("60.00"),
+            stock_qty=Decimal("10"), status=ListingStatus.LIVE, is_department=True,
+        )
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(self._url(self.item))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(Decimal(resp.data["market_avg_price"]), Decimal("45.00"))
+        self.assertEqual(Decimal(resp.data["department_price"]), Decimal("60.00"))
+        # Suggested favours the peer market average when present.
+        self.assertEqual(Decimal(resp.data["suggested_price"]), Decimal("45.00"))
+
+    def test_falls_back_to_department_price(self):
+        Listing.objects.create(
+            catalogue_item=self.item, seller=self.secondary, unit=self.unit,
+            proposed_price=Decimal("60.00"), approved_price=Decimal("60.00"),
+            stock_qty=Decimal("10"), status=ListingStatus.LIVE, is_department=True,
+        )
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(self._url(self.item))
+        self.assertIsNone(resp.data["market_avg_price"])
+        self.assertEqual(Decimal(resp.data["suggested_price"]), Decimal("60.00"))
+
+    def test_no_data_returns_nulls(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(self._url(self.item))
+        self.assertIsNone(resp.data["market_avg_price"])
+        self.assertIsNone(resp.data["department_price"])
+        self.assertIsNone(resp.data["suggested_price"])
+
+    def test_requires_item_param(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(reverse("listings:listing-price-hint"))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 class ListingPhotoTests(ListingFixtureMixin, APITestCase):
     def test_owner_can_add_photo(self):
         listing = self.make_listing()

@@ -214,6 +214,47 @@ class ListingViewSet(viewsets.ModelViewSet):
 
         return Response(data)
 
+    @action(detail=False, methods=["get"], url_path="price-hint")
+    def price_hint(self, request):
+        """A pricing suggestion for an item, for the farmer's New Listing screen.
+
+        Returns the average price other farmers currently sell it at (live,
+        non-department listings) and the department's price if it lists the item.
+        Purely advisory; the farmer may propose any price.
+        """
+        item_id = request.query_params.get("catalogue_item")
+        if not item_id:
+            return Response(
+                {"detail": "catalogue_item is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cent = Decimal("0.01")
+        live = Listing.objects.filter(
+            status=ListingStatus.LIVE, catalogue_item_id=item_id
+        ).exclude(approved_price__isnull=True)
+
+        department = (
+            live.filter(is_department=True).order_by("-updated_at").first()
+        )
+        department_price = department.approved_price if department else None
+
+        market_avg = live.filter(is_department=False).aggregate(
+            avg=Avg("approved_price")
+        )["avg"]
+        market_avg = market_avg.quantize(cent, ROUND_HALF_UP) if market_avg is not None else None
+
+        suggested = market_avg if market_avg is not None else department_price
+
+        return Response(
+            {
+                "catalogue_item": int(item_id),
+                "market_avg_price": market_avg,
+                "department_price": department_price,
+                "suggested_price": suggested,
+            }
+        )
+
     # --- Photo upload (1..5 per listing) ---
 
     @action(detail=True, methods=["post"], url_path="photos")
