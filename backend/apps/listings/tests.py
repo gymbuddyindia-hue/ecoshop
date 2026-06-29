@@ -87,6 +87,9 @@ class ListingCreateTests(ListingFixtureMixin, APITestCase):
         self.client.force_authenticate(self.farmer)
         resp = self.client.post(reverse("listings:listing-list"), self.payload())
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        # Response must carry the full resource (id + status) for strict clients.
+        self.assertIn("id", resp.data)
+        self.assertEqual(resp.data["status"], ListingStatus.PENDING)
         listing = Listing.objects.get()
         self.assertEqual(listing.status, ListingStatus.PENDING)
         self.assertEqual(listing.seller, self.farmer)

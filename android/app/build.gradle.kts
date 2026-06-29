@@ -18,9 +18,9 @@ android {
 
     buildTypes {
         debug {
-            // Points at the dev backend. 10.0.2.2 is the host machine from the
-            // Android emulator; change for a physical device.
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
+            // Points at the dev backend over a USB adb-reverse tunnel (router
+            // blocks device-to-device Wi-Fi traffic). Use 10.0.2.2 for the emulator.
+            buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8000/\"")
         }
         release {
             isMinifyEnabled = false

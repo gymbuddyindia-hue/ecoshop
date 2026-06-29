@@ -90,6 +90,15 @@ class ListingViewSet(viewsets.ModelViewSet):
             base = base.filter(catalogue_item__section__slug=section)
         return base
 
+    def create(self, request, *args, **kwargs):
+        # Accept the write payload, but respond with the full listing (id, status,
+        # photos, ...) so strict clients (the Android app) can parse it.
+        write = self.get_serializer(data=request.data)
+        write.is_valid(raise_exception=True)
+        self.perform_create(write)
+        read = ListingSerializer(write.instance, context=self.get_serializer_context())
+        return Response(read.data, status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         user = self.request.user
         # A controller listing department stock is the pricing authority, so the
