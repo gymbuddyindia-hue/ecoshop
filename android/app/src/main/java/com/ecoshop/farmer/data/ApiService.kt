@@ -27,10 +27,25 @@ interface ApiService {
     suspend fun sections(): List<Section>
 
     @GET("api/listings/")
-    suspend fun listings(): List<Listing>
+    suspend fun listings(@Query("section") section: String? = null): List<Listing>
 
     @POST("api/listings/")
     suspend fun createListing(@Body body: NewListing): Listing
+
+    @POST("api/auth/signup/")
+    suspend fun signup(@Body body: SignupRequest): User
+
+    @GET("api/orders/addresses/")
+    suspend fun addresses(): List<Address>
+
+    @POST("api/orders/addresses/")
+    suspend fun createAddress(@Body body: NewAddress): Address
+
+    @POST("api/orders/")
+    suspend fun checkout(@Body body: CheckoutRequest): CustomerOrder
+
+    @GET("api/orders/")
+    suspend fun orders(): List<CustomerOrder>
 
     @GET("api/listings/price-hint/")
     suspend fun priceHint(@Query("catalogue_item") itemId: Int): PriceHint

@@ -10,6 +10,7 @@ import com.ecoshop.farmer.data.LoginRequest
 import com.ecoshop.farmer.data.Network
 import com.ecoshop.farmer.data.NewListing
 import com.ecoshop.farmer.data.PriceHint
+import com.ecoshop.farmer.data.SignupRequest
 import com.ecoshop.farmer.data.User
 import okhttp3.MultipartBody
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,13 +65,23 @@ class AppViewModel : ViewModel() {
             val tokens = Network.api.login(LoginRequest(phone.trim(), password))
             Network.tokens.save(tokens.access, tokens.refresh)
             val me = Network.api.me()
-            if (me.role != "farmer") {
+            if (me.role != "farmer" && me.role != "customer") {
                 Network.tokens.clear()
-                Result.failure(IllegalStateException("This app is for farmers only."))
+                Result.failure(IllegalStateException("Controllers sign in on the web dashboard."))
             } else {
                 _session.value = SessionState(loading = false, user = me)
                 Result.success(Unit)
             }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Customer self-registration, then straight into a session. */
+    suspend fun signup(phone: String, name: String, password: String): Result<Unit> {
+        return try {
+            Network.api.signup(SignupRequest(phone.trim(), name.trim(), password))
+            login(phone, password)
         } catch (e: Exception) {
             Result.failure(e)
         }

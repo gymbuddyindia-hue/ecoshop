@@ -54,6 +54,7 @@ data class Listing(
     val id: Int,
     val item_name: String = "",
     val section: String = "",
+    val seller_name: String = "",
     val proposed_price: String,
     val approved_price: String? = null,
     val stock_qty: String,
@@ -112,4 +113,43 @@ data class Fulfilment(
 
 @Serializable
 data class DeliveryUpdate(val delivery_status: String)
+
+@Serializable
+data class SignupRequest(val phone: String, val name: String, val password: String)
+
+@Serializable
+data class NewAddress(
+    val label: String,
+    val line: String,
+    val pincode: String,
+    val phone: String,
+)
+
+@Serializable
+data class CheckoutItem(val listing: Int, val qty: String)
+
+@Serializable
+data class CheckoutRequest(
+    val address: Int,
+    val payment_mode: String,
+    val items: List<CheckoutItem>,
+)
+
+@Serializable
+data class OrderFulfilment(
+    val id: Int,
+    val seller_name: String = "",
+    val delivery_status: String,
+    val items: List<OrderItem> = emptyList(),
+)
+
+@Serializable
+data class CustomerOrder(
+    val id: Int,
+    val payment_mode: String,
+    val payment_status: String,
+    val total: String,
+    val created_at: String,
+    val fulfilments: List<OrderFulfilment> = emptyList(),
+)
 

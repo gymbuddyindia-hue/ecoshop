@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>) {
+fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>, onSignup: () -> Unit) {
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -42,7 +43,7 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("EcoShop", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Farmer sign in", style = MaterialTheme.typography.titleMedium)
+        Text("Sign in", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(24.dp))
 
         OutlinedTextField(
@@ -90,6 +91,9 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>) {
             } else {
                 Text("Sign in")
             }
+        }
+        TextButton(onClick = onSignup) {
+            Text("New customer? Create an account")
         }
     }
 }
