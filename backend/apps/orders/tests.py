@@ -222,3 +222,35 @@ class FulfilmentTests(OrderFixtureMixin, APITestCase):
         self.client.force_authenticate(self.customer)
         resp = self.client.get(reverse("orders:fulfilment-list"))
         self.assertEqual(len(resp.data), 0)
+
+
+class ServiceabilityTests(OrderFixtureMixin, APITestCase):
+    def test_checkout_rejected_for_unserviceable_pincode(self):
+        far = Address.objects.create(
+            customer=self.customer, label="Away", line="Somewhere", pincode="999999", phone="9"
+        )
+        self.client.force_authenticate(self.customer)
+        payload = self.checkout_payload()
+        payload["address"] = far.id
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_customer_can_read_serviceable_areas(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("orders:serviceablearea-list"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(a["pincode"] == "676301" for a in resp.data))
+
+    def test_customer_cannot_add_area(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(reverse("orders:serviceablearea-list"), {"pincode": "676555"})
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_controller_can_add_area(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("orders:serviceablearea-list"),
+            {"pincode": "676555", "place_name": "New area"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)

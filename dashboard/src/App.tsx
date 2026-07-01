@@ -8,6 +8,7 @@ import { Inventory } from './pages/Inventory'
 import { Catalogue } from './pages/Catalogue'
 import { Farmers } from './pages/Farmers'
 import { Customers } from './pages/Customers'
+import { DeliveryAreas } from './pages/DeliveryAreas'
 import { Reports } from './pages/Reports'
 
 const queryClient = new QueryClient({
@@ -44,6 +45,7 @@ export function App() {
               <Route path="/catalogue" element={<Catalogue />} />
               <Route path="/farmers" element={<Farmers />} />
               <Route path="/customers" element={<Customers />} />
+              <Route path="/delivery-areas" element={<DeliveryAreas />} />
               <Route path="/reports" element={<Reports />} />
             </Route>
             <Route path="*" element={<Navigate to="/listings" replace />} />

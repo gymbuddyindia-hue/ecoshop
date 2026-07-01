@@ -145,6 +145,14 @@ data class OrderFulfilment(
 )
 
 @Serializable
+data class ServiceableArea(
+    val id: Int,
+    val pincode: String,
+    val place_name: String = "",
+    val is_active: Boolean = true,
+)
+
+@Serializable
 data class CustomerOrder(
     val id: Int,
     val payment_mode: String,

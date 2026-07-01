@@ -47,6 +47,9 @@ interface ApiService {
     @GET("api/orders/")
     suspend fun orders(): List<CustomerOrder>
 
+    @GET("api/orders/serviceable-areas/")
+    suspend fun serviceableAreas(): List<ServiceableArea>
+
     @GET("api/listings/price-hint/")
     suspend fun priceHint(@Query("catalogue_item") itemId: Int): PriceHint
 

@@ -120,3 +120,22 @@ class OrderItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.qty} x {self.listing} @ {self.unit_price_at_purchase}"
+
+
+class ServiceableArea(models.Model):
+    """A pincode the department delivers to (blueprint §Phase 7 / §4 pincode limit).
+
+    Checkout is refused for any address whose pincode is not an active serviceable
+    area. Controllers manage this list from the dashboard.
+    """
+
+    pincode = models.CharField(max_length=10, unique=True)
+    place_name = models.CharField(max_length=120, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pincode"]
+
+    def __str__(self) -> str:
+        return f"{self.pincode} {self.place_name}".strip()

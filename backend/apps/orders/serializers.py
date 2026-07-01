@@ -13,6 +13,7 @@ from .models import (
     Order,
     OrderItem,
     PaymentMode,
+    ServiceableArea,
 )
 
 
@@ -21,6 +22,13 @@ class AddressSerializer(serializers.ModelSerializer):
         model = Address
         fields = ["id", "label", "line", "pincode", "phone"]
         read_only_fields = ["id"]
+
+
+class ServiceableAreaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceableArea
+        fields = ["id", "pincode", "place_name", "is_active", "created_at"]
+        read_only_fields = ["id", "created_at"]
 
 
 class OrderItemSerializer(serializers.ModelSerializer):

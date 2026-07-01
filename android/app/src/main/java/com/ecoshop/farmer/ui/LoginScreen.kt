@@ -91,5 +91,11 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>, onSignup: () 
         TextButton(onClick = onSignup) {
             Text("New customer? Create an account")
         }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "All rights reserved. Sanin Nisar Fahad.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

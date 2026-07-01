@@ -53,6 +53,7 @@ private val PAYMENT_MODES = listOf(
 @Composable
 fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> Unit) {
     val addresses by cvm.addresses.collectAsState()
+    val areas by cvm.serviceableAreas.collectAsState()
     val cart by cvm.cart.collectAsState()
     val total = cvm.cartTotal()
     val scope = rememberCoroutineScope()
@@ -63,7 +64,10 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { cvm.loadAddresses() }
+    LaunchedEffect(Unit) {
+        cvm.loadAddresses()
+        cvm.loadServiceableAreas()
+    }
     LaunchedEffect(addresses) {
         if (selectedAddress == null) selectedAddress = addresses.firstOrNull()?.id
     }
@@ -89,6 +93,13 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Delivery address", style = MaterialTheme.typography.titleMedium)
+            if (areas.isNotEmpty()) {
+                Text(
+                    "We currently deliver to pincodes: " + areas.joinToString(", ") { it.pincode },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             addresses.forEach { address ->
                 AddressRow(address, selected = selectedAddress == address.id) { selectedAddress = address.id }
             }

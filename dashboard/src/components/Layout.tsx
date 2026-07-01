@@ -8,6 +8,7 @@ const NAV = [
   { to: '/catalogue', label: 'Catalogue', icon: '📒' },
   { to: '/farmers', label: 'Farmers', icon: '🧑‍🌾' },
   { to: '/customers', label: 'Customers', icon: '🧑‍🤝‍🧑' },
+  { to: '/delivery-areas', label: 'Delivery areas', icon: '📍' },
   { to: '/reports', label: 'Reports', icon: '📊' },
 ]
 
@@ -44,6 +45,9 @@ export function Layout() {
           Makkaraparamba Panchayat
           <br />
           Department of Agriculture
+          <br />
+          <br />
+          All rights reserved. Sanin Nisar Fahad.
         </div>
       </aside>
 

@@ -80,6 +80,14 @@ export interface CatalogueItem {
   created_at: string
 }
 
+export interface ServiceableArea {
+  id: number
+  pincode: string
+  place_name: string
+  is_active: boolean
+  created_at: string
+}
+
 export interface LedgerEntry {
   id: number
   timestamp: string

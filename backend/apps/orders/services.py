@@ -17,7 +17,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.listings.models import Listing, ListingStatus
 
-from .models import Fulfilment, Order, OrderItem, PaymentStatus
+from .models import Fulfilment, Order, OrderItem, PaymentStatus, ServiceableArea
 
 _MONEY = Decimal("0.01")
 
@@ -36,6 +36,13 @@ def create_order(*, customer, address, payment_mode, items):
     """
     if not items:
         raise ValidationError("Your cart is empty.")
+
+    # Only deliver to serviceable pincodes (§Phase 7).
+    if not ServiceableArea.objects.filter(pincode=address.pincode, is_active=True).exists():
+        raise ValidationError(
+            f"We do not deliver to pincode {address.pincode} yet. "
+            "Please choose a serviceable delivery address."
+        )
 
     # Merge duplicate lines so stock is checked against the cumulative quantity.
     wanted: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))

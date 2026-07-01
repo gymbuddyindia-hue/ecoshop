@@ -15,21 +15,31 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsController, IsCustomer
+from apps.accounts.permissions import IsController, IsControllerOrReadOnly, IsCustomer
 from apps.ledger.services import record_payment_confirmed
 
-from .models import Address, Fulfilment, Order, PaymentMode, PaymentStatus
+from .models import Address, Fulfilment, Order, PaymentMode, PaymentStatus, ServiceableArea
 from .serializers import (
     AddressSerializer,
     CheckoutSerializer,
     OrderSerializer,
     SellerFulfilmentSerializer,
+    ServiceableAreaSerializer,
 )
 from .services import create_order
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
 CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment"}
+
+
+class ServiceableAreaViewSet(viewsets.ModelViewSet):
+    """Delivery pincodes. Any authenticated user may read the list (the app checks
+    it); only controllers add, edit, or remove areas."""
+
+    queryset = ServiceableArea.objects.all()
+    serializer_class = ServiceableAreaSerializer
+    permission_classes = [IsControllerOrReadOnly]
 
 
 class AddressViewSet(viewsets.ModelViewSet):

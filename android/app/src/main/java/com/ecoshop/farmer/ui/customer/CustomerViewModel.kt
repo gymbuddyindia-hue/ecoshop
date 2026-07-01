@@ -10,6 +10,8 @@ import com.ecoshop.farmer.data.Listing
 import com.ecoshop.farmer.data.Network
 import com.ecoshop.farmer.data.NewAddress
 import com.ecoshop.farmer.data.Section
+import com.ecoshop.farmer.data.ServiceableArea
+import com.ecoshop.farmer.data.userMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,6 +96,20 @@ class CustomerViewModel : ViewModel() {
             Result.failure(e)
         }
 
+    // --- Serviceable delivery areas ---
+    private val _areas = MutableStateFlow<List<ServiceableArea>>(emptyList())
+    val serviceableAreas: StateFlow<List<ServiceableArea>> = _areas.asStateFlow()
+
+    fun loadServiceableAreas() {
+        viewModelScope.launch {
+            try {
+                _areas.value = Network.api.serviceableAreas().filter { it.is_active }
+            } catch (e: Exception) {
+                // no-op; checkout still enforces serviceability server-side.
+            }
+        }
+    }
+
     // --- Checkout ---
     suspend fun checkout(addressId: Int, paymentMode: String): Result<CustomerOrder> = try {
         val items = _cart.value.map { CheckoutItem(it.listing.id, it.qty.toString()) }
@@ -101,7 +117,7 @@ class CustomerViewModel : ViewModel() {
         clearCart()
         Result.success(order)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(Exception(e.userMessage()))
     }
 
     // --- Orders history ---
