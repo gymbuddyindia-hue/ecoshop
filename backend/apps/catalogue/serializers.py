@@ -23,6 +23,7 @@ class UnitSerializer(serializers.ModelSerializer):
 
 class CatalogueItemSerializer(serializers.ModelSerializer):
     section_name = serializers.CharField(source="section.name_en", read_only=True)
+    default_unit_name = serializers.CharField(source="default_unit.name", read_only=True)
 
     class Meta:
         model = CatalogueItem
@@ -33,8 +34,9 @@ class CatalogueItemSerializer(serializers.ModelSerializer):
             "name_ml",
             "name_en",
             "default_unit",
+            "default_unit_name",
             "is_active",
             "created_by",
             "created_at",
         ]
-        read_only_fields = ["id", "section_name", "created_by", "created_at"]
+        read_only_fields = ["id", "section_name", "default_unit_name", "created_by", "created_at"]

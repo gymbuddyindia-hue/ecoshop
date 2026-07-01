@@ -97,7 +97,7 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                 onExpandedChange = { expanded = it },
             ) {
                 OutlinedTextField(
-                    value = selected?.let { "${it.name_en} (${it.section_name})" } ?: "",
+                    value = selected?.let { "${it.name_en} (${it.default_unit_name})" } ?: "",
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Item") },
@@ -107,7 +107,7 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                 ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     items.forEach { item ->
                         DropdownMenuItem(
-                            text = { Text("${item.name_en} (${item.section_name})") },
+                            text = { Text("${item.name_en}  -  sold in ${item.default_unit_name}") },
                             onClick = {
                                 selected = item
                                 expanded = false
@@ -117,10 +117,19 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                 }
             }
 
+            val unit = selected?.default_unit_name ?: "unit"
+            if (selected != null) {
+                Text(
+                    "This item is sold by $unit (the department's standard unit).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             OutlinedTextField(
                 value = price,
                 onValueChange = { price = it },
-                label = { Text("Proposed price (Rs)") },
+                label = { Text("Proposed price (Rs per $unit)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
@@ -131,7 +140,7 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
             OutlinedTextField(
                 value = stock,
                 onValueChange = { stock = it },
-                label = { Text("Stock quantity") },
+                label = { Text("Stock quantity (in $unit)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),

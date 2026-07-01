@@ -12,6 +12,7 @@ import com.ecoshop.farmer.data.NewListing
 import com.ecoshop.farmer.data.PriceHint
 import com.ecoshop.farmer.data.SignupRequest
 import com.ecoshop.farmer.data.User
+import com.ecoshop.farmer.data.userMessage
 import okhttp3.MultipartBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,7 +74,7 @@ class AppViewModel : ViewModel() {
                 Result.success(Unit)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(e.userMessage()))
         }
     }
 
@@ -83,7 +84,7 @@ class AppViewModel : ViewModel() {
             Network.api.signup(SignupRequest(phone.trim(), name.trim(), password))
             login(phone, password)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(e.userMessage()))
         }
     }
 

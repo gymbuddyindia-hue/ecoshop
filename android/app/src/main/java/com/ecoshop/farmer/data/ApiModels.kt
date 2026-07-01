@@ -40,6 +40,7 @@ data class CatalogueItem(
     val name_ml: String,
     val name_en: String,
     val default_unit: Int,
+    val default_unit_name: String = "",
 )
 
 @Serializable

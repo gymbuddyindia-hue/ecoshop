@@ -65,13 +65,10 @@ fun SignupScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        PasswordField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password (at least 6 characters)") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            label = "Password (at least 6 characters)",
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -83,12 +80,17 @@ fun SignupScreen(
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
-                error = null
-                busy = true
-                scope.launch {
-                    val result = onSignup(phone, name, password)
-                    busy = false
-                    if (result.isFailure) error = result.exceptionOrNull()?.message ?: "Could not create the account."
+                val digits = phone.filter { it.isDigit() }
+                if (digits.length != 10 || digits.first() !in '6'..'9') {
+                    error = "Enter a valid 10-digit mobile number."
+                } else {
+                    error = null
+                    busy = true
+                    scope.launch {
+                        val result = onSignup(digits, name, password)
+                        busy = false
+                        if (result.isFailure) error = result.exceptionOrNull()?.message ?: "Could not create the account."
+                    }
                 }
             },
             enabled = !busy && phone.isNotBlank() && password.length >= 6,
