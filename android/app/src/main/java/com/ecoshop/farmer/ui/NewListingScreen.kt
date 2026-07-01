@@ -33,7 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.ecoshop.farmer.data.CatalogueItem
+import com.ecoshop.farmer.data.PriceHint
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,12 +53,18 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
     var stock by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<PriceHint?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         vm.loadFarmerItems()
             .onSuccess { items = it }
             .onFailure { loadError = it.message ?: "Could not load items." }
+    }
+
+    // Fetch a price suggestion whenever the chosen item changes.
+    LaunchedEffect(selected?.id) {
+        hint = selected?.let { vm.priceHint(it.id) }
     }
 
     Scaffold(
@@ -113,6 +125,9 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            PriceHintRow(hint = hint, onUse = { price = it })
+
             OutlinedTextField(
                 value = stock,
                 onValueChange = { stock = it },
@@ -151,6 +166,52 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                     Text("Submit for approval")
                 }
             }
+        }
+    }
+}
+
+private fun money(value: Double): String = "Rs " + String.format("%.2f", value)
+
+@Composable
+private fun PriceHintRow(hint: PriceHint?, onUse: (String) -> Unit) {
+    val suggested = hint?.suggested_price ?: return
+
+    Column {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                "Suggested price",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(0.dp))
+            Text(
+                "   ${money(suggested)}",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable { onUse(String.format("%.2f", suggested)) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                "  tap to use",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        val details = buildList {
+            hint.market_avg_price?.let { add("Others sell at ${money(it)}") }
+            hint.department_price?.let { add("Department price ${money(it)}") }
+        }
+        if (details.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                details.joinToString("  -  "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

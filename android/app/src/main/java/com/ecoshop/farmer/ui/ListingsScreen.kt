@@ -1,6 +1,7 @@
 package com.ecoshop.farmer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -40,7 +42,13 @@ import com.ecoshop.farmer.data.Listing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListingsScreen(vm: AppViewModel, onAddNew: () -> Unit, onLogout: () -> Unit) {
+fun ListingsScreen(
+    vm: AppViewModel,
+    onAddNew: () -> Unit,
+    onOpen: (Int) -> Unit,
+    onLogout: () -> Unit,
+    onTab: (String) -> Unit,
+) {
     val state by vm.listings.collectAsState()
 
     LaunchedEffect(Unit) { vm.refreshListings() }
@@ -56,6 +64,7 @@ fun ListingsScreen(vm: AppViewModel, onAddNew: () -> Unit, onLogout: () -> Unit)
                 },
             )
         },
+        bottomBar = { FarmerTabBar(current = "listings", onTab = onTab) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddNew) {
                 Icon(Icons.Default.Add, contentDescription = "Add listing")
@@ -86,7 +95,7 @@ fun ListingsScreen(vm: AppViewModel, onAddNew: () -> Unit, onLogout: () -> Unit)
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.items) { ListingCard(it) }
+                        items(state.items) { ListingCard(it, onClick = { onOpen(it.id) }) }
                     }
                 }
             }
@@ -95,12 +104,13 @@ fun ListingsScreen(vm: AppViewModel, onAddNew: () -> Unit, onLogout: () -> Unit)
 }
 
 @Composable
-private fun ListingCard(listing: Listing) {
+private fun ListingCard(listing: Listing, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
             .padding(16.dp),
     ) {
         Row(
@@ -123,6 +133,21 @@ private fun ListingCard(listing: Listing) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Default.PhotoCamera,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.height(16.dp),
+            )
+            Spacer(Modifier.height(0.dp))
+            Text(
+                "  ${listing.photos.size}/5 photos - tap to manage",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (listing.status == "pulled" && listing.pull_reason.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(

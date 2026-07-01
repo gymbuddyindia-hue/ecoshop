@@ -70,3 +70,46 @@ data class NewListing(
     val proposed_price: String,
     val stock_qty: String,
 )
+
+@Serializable
+data class PriceHint(
+    val market_avg_price: Double? = null,
+    val department_price: Double? = null,
+    val suggested_price: Double? = null,
+)
+
+@Serializable
+data class Address(
+    val id: Int,
+    val label: String = "",
+    val line: String,
+    val pincode: String,
+    val phone: String,
+)
+
+@Serializable
+data class OrderItem(
+    val id: Int,
+    val item_name: String = "",
+    val unit_name: String = "",
+    val qty: String,
+    val unit_price_at_purchase: String,
+    val line_total: String,
+)
+
+@Serializable
+data class Fulfilment(
+    val id: Int,
+    val order: Int,
+    val delivery_status: String,
+    val customer_name: String = "",
+    val customer_phone: String = "",
+    val delivery_address: Address? = null,
+    val payment_mode: String = "",
+    val payment_status: String = "",
+    val items: List<OrderItem> = emptyList(),
+)
+
+@Serializable
+data class DeliveryUpdate(val delivery_status: String)
+

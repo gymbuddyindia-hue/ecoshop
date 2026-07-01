@@ -268,7 +268,11 @@ class ListingViewSet(viewsets.ModelViewSet):
                 {"detail": f"A listing may have at most {MAX_PHOTOS_PER_LISTING} photos."},
                 status=status.HTTP_409_CONFLICT,
             )
-        serializer = ListingPhotoSerializer(data=request.data)
+        # Pass request context so the returned image URL is absolute (the app
+        # loads it directly).
+        serializer = ListingPhotoSerializer(
+            data=request.data, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save(listing=listing)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

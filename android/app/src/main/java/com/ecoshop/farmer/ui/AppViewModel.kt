@@ -3,11 +3,15 @@ package com.ecoshop.farmer.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ecoshop.farmer.data.CatalogueItem
+import com.ecoshop.farmer.data.DeliveryUpdate
+import com.ecoshop.farmer.data.Fulfilment
 import com.ecoshop.farmer.data.Listing
 import com.ecoshop.farmer.data.LoginRequest
 import com.ecoshop.farmer.data.Network
 import com.ecoshop.farmer.data.NewListing
+import com.ecoshop.farmer.data.PriceHint
 import com.ecoshop.farmer.data.User
+import okhttp3.MultipartBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +25,12 @@ data class SessionState(
 data class ListingsState(
     val loading: Boolean = false,
     val items: List<Listing> = emptyList(),
+    val error: String? = null,
+)
+
+data class OrdersState(
+    val loading: Boolean = false,
+    val items: List<Fulfilment> = emptyList(),
     val error: String? = null,
 )
 
@@ -70,6 +80,7 @@ class AppViewModel : ViewModel() {
         Network.tokens.clear()
         _session.value = SessionState(loading = false, user = null)
         _listings.value = ListingsState()
+        _orders.value = OrdersState()
     }
 
     // --- Listings ---
@@ -104,6 +115,47 @@ class AppViewModel : ViewModel() {
     ): Result<Unit> = try {
         Network.api.createListing(NewListing(catalogueItem, unit, price, stock))
         refreshListings()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun priceHint(itemId: Int): PriceHint? =
+        try {
+            Network.api.priceHint(itemId)
+        } catch (e: Exception) {
+            null
+        }
+
+    suspend fun addPhoto(listingId: Int, part: MultipartBody.Part): Result<Unit> = try {
+        Network.api.addPhoto(listingId, part)
+        refreshListings()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    fun listingById(id: Int): Listing? = _listings.value.items.firstOrNull { it.id == id }
+
+    // --- Orders (fulfilments assigned to this farmer) ---
+
+    private val _orders = MutableStateFlow(OrdersState())
+    val orders: StateFlow<OrdersState> = _orders.asStateFlow()
+
+    fun refreshOrders() {
+        viewModelScope.launch {
+            _orders.value = _orders.value.copy(loading = true, error = null)
+            try {
+                _orders.value = OrdersState(items = Network.api.fulfilments())
+            } catch (e: Exception) {
+                _orders.value = OrdersState(error = e.message ?: "Could not load orders.")
+            }
+        }
+    }
+
+    suspend fun updateDelivery(fulfilmentId: Int, status: String): Result<Unit> = try {
+        Network.api.updateDelivery(fulfilmentId, DeliveryUpdate(status))
+        refreshOrders()
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
