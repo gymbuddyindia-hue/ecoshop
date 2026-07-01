@@ -5,6 +5,7 @@ Login itself is the JWT token endpoint in config/urls.py (phone + password).
 
 from __future__ import annotations
 
+from django.db.models import Q
 from rest_framework import generics, mixins, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -53,6 +54,42 @@ class FarmerViewSet(
         serializer.is_valid(raise_exception=True)
         farmer.set_password(serializer.validated_data["password"])
         farmer.save(update_fields=["password"])
+        return Response({"detail": "Password updated."})
+
+
+class CustomerViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Controllers look up customer accounts (by phone/name) to help with a
+    forgotten password (department-assisted reset, no OTP) or to deactivate an
+    account. Customers self-register, so there is no create here and no delete."""
+
+    permission_classes = [IsController]
+    # POST is only for the reset-password action; there is no create route here.
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = User.objects.filter(role=Role.CUSTOMER).order_by("-created_at")
+        query = self.request.query_params.get("q")
+        if query:
+            qs = qs.filter(Q(phone__icontains=query) | Q(name__icontains=query))
+        return qs
+
+    def get_serializer_class(self):
+        if self.action in {"update", "partial_update"}:
+            return FarmerWriteSerializer
+        return FarmerSerializer
+
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request, pk=None):
+        customer = self.get_object()
+        serializer = SetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        customer.set_password(serializer.validated_data["password"])
+        customer.save(update_fields=["password"])
         return Response({"detail": "Password updated."})
 
 

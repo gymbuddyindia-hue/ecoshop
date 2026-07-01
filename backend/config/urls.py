@@ -16,10 +16,11 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 
-from apps.accounts.views import FarmerViewSet
+from apps.accounts.views import CustomerViewSet, FarmerViewSet
 
 router = DefaultRouter()
 router.register("farmers", FarmerViewSet, basename="farmer")
+router.register("customers", CustomerViewSet, basename="customer")
 
 urlpatterns = [
     # Friendly landing: send the bare host to the admin console.

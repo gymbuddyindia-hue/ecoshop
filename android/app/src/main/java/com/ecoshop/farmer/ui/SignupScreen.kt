@@ -34,6 +34,7 @@ fun SignupScreen(
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var confirmPhone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -66,6 +67,15 @@ fun SignupScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = confirmPhone,
+            onValueChange = { confirmPhone = it },
+            label = { Text("Confirm mobile number") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
         PasswordField(
             value = password,
             onValueChange = { password = it },
@@ -92,6 +102,8 @@ fun SignupScreen(
                 when {
                     digits.length != 10 || digits.first() !in '6'..'9' ->
                         error = "Enter a valid 10-digit mobile number."
+                    digits != confirmPhone.filter { it.isDigit() } ->
+                        error = "Mobile numbers do not match."
                     password != confirmPassword ->
                         error = "Passwords do not match."
                     else -> {
@@ -105,7 +117,8 @@ fun SignupScreen(
                     }
                 }
             },
-            enabled = !busy && phone.isNotBlank() && password.length >= 6 && confirmPassword.isNotBlank(),
+            enabled = !busy && phone.isNotBlank() && confirmPhone.isNotBlank() &&
+                password.length >= 6 && confirmPassword.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (busy) CircularProgressIndicator(modifier = Modifier.height(20.dp)) else Text("Create account")

@@ -138,6 +138,48 @@ class FarmerManagementTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class CustomerManagementTests(APITestCase):
+    def setUp(self):
+        self.primary = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        self.customer = User.objects.create_customer(
+            phone="9876500010", password="old123", name="Asha"
+        )
+        User.objects.create_user(phone="9000000050", role=Role.FARMER, password="pw1234")
+
+    def test_controller_search_returns_only_customers(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.get(reverse("customer-list"), {"q": "9876500010"})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(resp.data[0]["phone"], "9876500010")
+
+    def test_controller_can_reset_customer_password(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("customer-reset-password", args=[self.customer.id]),
+            {"password": "fresh1"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.customer.refresh_from_db()
+        self.assertTrue(self.customer.check_password("fresh1"))
+
+    def test_customer_cannot_access_customer_admin(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("customer-list"))
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_controller_can_deactivate_customer(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.patch(
+            reverse("customer-detail", args=[self.customer.id]), {"is_active": False}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.customer.refresh_from_db()
+        self.assertFalse(self.customer.is_active)
+
+
 class LoginAndMeTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_customer(
