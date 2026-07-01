@@ -35,6 +35,7 @@ fun SignupScreen(
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -71,6 +72,13 @@ fun SignupScreen(
             label = "Password (at least 6 characters)",
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(12.dp))
+        PasswordField(
+            value = confirmPassword,
+            onValueChange = { confirmPassword = it },
+            label = "Confirm password",
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         if (error != null) {
             Spacer(Modifier.height(12.dp))
@@ -81,19 +89,23 @@ fun SignupScreen(
         Button(
             onClick = {
                 val digits = phone.filter { it.isDigit() }
-                if (digits.length != 10 || digits.first() !in '6'..'9') {
-                    error = "Enter a valid 10-digit mobile number."
-                } else {
-                    error = null
-                    busy = true
-                    scope.launch {
-                        val result = onSignup(digits, name, password)
-                        busy = false
-                        if (result.isFailure) error = result.exceptionOrNull()?.message ?: "Could not create the account."
+                when {
+                    digits.length != 10 || digits.first() !in '6'..'9' ->
+                        error = "Enter a valid 10-digit mobile number."
+                    password != confirmPassword ->
+                        error = "Passwords do not match."
+                    else -> {
+                        error = null
+                        busy = true
+                        scope.launch {
+                            val result = onSignup(digits, name, password)
+                            busy = false
+                            if (result.isFailure) error = result.exceptionOrNull()?.message ?: "Could not create the account."
+                        }
                     }
                 }
             },
-            enabled = !busy && phone.isNotBlank() && password.length >= 6,
+            enabled = !busy && phone.isNotBlank() && password.length >= 6 && confirmPassword.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (busy) CircularProgressIndicator(modifier = Modifier.height(20.dp)) else Text("Create account")

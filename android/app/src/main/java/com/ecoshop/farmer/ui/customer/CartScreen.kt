@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ecoshop.farmer.ui.LogoutButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,11 +51,7 @@ fun CartScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Cart") },
-                actions = {
-                    IconButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out")
-                    }
-                },
+                actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
         bottomBar = { CustomerTabBar(current = "cart", cartCount = cart.size, onTab = onTab) },

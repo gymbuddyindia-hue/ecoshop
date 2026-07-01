@@ -56,11 +56,7 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
         topBar = {
             TopAppBar(
                 title = { Text("Orders") },
-                actions = {
-                    IconButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out")
-                    }
-                },
+                actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
         bottomBar = { FarmerTabBar(current = "orders", onTab = onTab) },

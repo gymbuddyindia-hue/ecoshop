@@ -57,11 +57,7 @@ fun ListingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("My listings") },
-                actions = {
-                    IconButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out")
-                    }
-                },
+                actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
         bottomBar = { FarmerTabBar(current = "listings", onTab = onTab) },
