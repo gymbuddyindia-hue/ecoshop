@@ -21,6 +21,17 @@ export interface ListingPhoto {
   id: number
   image: string
   order_index: number
+  is_approved: boolean
+}
+
+export interface PendingPhoto {
+  id: number
+  image: string
+  listing: number
+  item_name: string
+  seller_name: string
+  listing_status: ListingStatus
+  created_at: string
 }
 
 export interface Listing {
@@ -36,6 +47,7 @@ export interface Listing {
   proposed_price: string
   approved_price: string | null
   stock_qty: string
+  description: string
   status: ListingStatus
   pull_reason: string
   photos: ListingPhoto[]

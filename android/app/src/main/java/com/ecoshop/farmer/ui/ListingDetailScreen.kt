@@ -121,8 +121,24 @@ fun ListingDetailScreen(vm: AppViewModel, listingId: Int, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            if (listing.description.isNotBlank()) {
+                Text("Description", style = MaterialTheme.typography.titleSmall)
+                Text(listing.description, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            val isLive = listing.status == "live"
+            val isOwn = listing.seller == vm.currentUserId()
+            val pendingPhotos = listing.photos.count { !it.is_approved }
+
             Spacer(Modifier.height(4.dp))
             Text("Photos (${listing.photos.size}/$MAX_PHOTOS)", style = MaterialTheme.typography.titleSmall)
+            if (pendingPhotos > 0) {
+                Text(
+                    "$pendingPhotos photo${if (pendingPhotos == 1) "" else "s"} awaiting office verification. They go live once approved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
 
             if (listing.photos.isEmpty()) {
                 Text(
@@ -136,15 +152,30 @@ fun ListingDetailScreen(vm: AppViewModel, listingId: Int, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(listing.photos) { photo ->
-                        AsyncImage(
-                            model = photo.image,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(110.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        )
+                        Box {
+                            AsyncImage(
+                                model = photo.image,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(110.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            )
+                            if (!photo.is_approved) {
+                                Text(
+                                    "Pending",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -153,22 +184,32 @@ fun ListingDetailScreen(vm: AppViewModel, listingId: Int, onBack: () -> Unit) {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
 
-            Button(
-                onClick = {
-                    picker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
-                enabled = !uploading && listing.photos.size < MAX_PHOTOS,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (uploading) {
-                    CircularProgressIndicator(modifier = Modifier.height(20.dp))
-                } else {
-                    Icon(Icons.Default.AddAPhoto, contentDescription = null)
-                    Text(
-                        if (listing.photos.size >= MAX_PHOTOS) "Photo limit reached" else "  Add photo",
-                    )
+            if (isOwn && isLive) {
+                Text(
+                    "This listing is already live. A new photo is sent to the office for verification and appears to buyers once approved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (isOwn) {
+                Button(
+                    onClick = {
+                        picker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    enabled = !uploading && listing.photos.size < MAX_PHOTOS,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (uploading) {
+                        CircularProgressIndicator(modifier = Modifier.height(20.dp))
+                    } else {
+                        Icon(Icons.Default.AddAPhoto, contentDescription = null)
+                        Text(
+                            if (listing.photos.size >= MAX_PHOTOS) "Photo limit reached" else "  Add photo",
+                        )
+                    }
                 }
             }
         }

@@ -163,6 +163,7 @@ function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDo
   const [itemId, setItemId] = useState<number | ''>('')
   const [price, setPrice] = useState('')
   const [stock, setStock] = useState('')
+  const [description, setDescription] = useState('')
 
   const selected = items?.find((it) => it.id === itemId)
 
@@ -175,6 +176,7 @@ function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDo
           unit: selected?.default_unit,
           proposed_price: price,
           stock_qty: stock,
+          description,
           is_department: true,
         },
       }),
@@ -211,6 +213,12 @@ function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDo
         <span>Stock quantity</span>
         <input className="input" type="number" step="0.01" min="0" value={stock}
           onChange={(e) => setStock(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Description (optional)</span>
+        <textarea className="input" rows={2}
+          placeholder="How it is packed or delivered, variety, freshness…"
+          value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       {errorMsg && <div className="login-error">{errorMsg}</div>}
       <div className="modal-actions">

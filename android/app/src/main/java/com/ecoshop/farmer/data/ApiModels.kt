@@ -48,6 +48,7 @@ data class ListingPhoto(
     val id: Int,
     val image: String,
     val order_index: Int = 0,
+    val is_approved: Boolean = true,
 )
 
 @Serializable
@@ -55,10 +56,12 @@ data class Listing(
     val id: Int,
     val item_name: String = "",
     val section: String = "",
+    val seller: Int = 0,
     val seller_name: String = "",
     val proposed_price: String,
     val approved_price: String? = null,
     val stock_qty: String,
+    val description: String = "",
     val status: String,
     val unit_name: String = "",
     val pull_reason: String = "",
@@ -71,6 +74,7 @@ data class NewListing(
     val unit: Int,
     val proposed_price: String,
     val stock_qty: String,
+    val description: String = "",
 )
 
 @Serializable

@@ -1,0 +1,36 @@
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.photo-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.photo-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--surface-2, #eef1ee);
+}
+
+.photo-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem 0.9rem 0.4rem;
+}
+
+.photo-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 0.9rem 0.9rem;
+}
+
+.photo-actions .btn {
+  flex: 1;
+}

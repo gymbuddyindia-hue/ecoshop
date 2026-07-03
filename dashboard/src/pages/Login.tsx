@@ -26,8 +26,9 @@ export function Login() {
     <div className="login-screen">
       <div className="login-art" aria-hidden>
         <div className="login-mark">🌱</div>
-        <h2>EcoShop</h2>
-        <p>Department of Agriculture · Makkaraparamba Panchayat</p>
+        <h2>Eco-Shop</h2>
+        <p>Makkaraparamba Agricultural Office</p>
+        <p>Department of Agriculture</p>
       </div>
 
       <div className="login-panel">

@@ -100,11 +100,20 @@ class AppViewModel : ViewModel() {
     private val _listings = MutableStateFlow(ListingsState())
     val listings: StateFlow<ListingsState> = _listings.asStateFlow()
 
+    /** The signed-in user's id, used to keep "My listings" to the farmer's own. */
+    fun currentUserId(): Int? = _session.value.user?.id
+
     fun refreshListings() {
         viewModelScope.launch {
             _listings.value = _listings.value.copy(loading = true, error = null)
             try {
-                _listings.value = ListingsState(items = Network.api.listings())
+                // The listings endpoint returns the farmer's own plus all live
+                // listings (for market context). "My listings" shows only the
+                // farmer's own — so a farmer never tries to manage someone
+                // else's listing (which the server rightly forbids).
+                val myId = currentUserId()
+                val mine = Network.api.listings().filter { myId == null || it.seller == myId }
+                _listings.value = ListingsState(items = mine)
             } catch (e: Exception) {
                 _listings.value = ListingsState(error = e.message ?: "Could not load listings.")
             }
@@ -124,8 +133,9 @@ class AppViewModel : ViewModel() {
         unit: Int,
         price: String,
         stock: String,
+        description: String = "",
     ): Result<Unit> = try {
-        Network.api.createListing(NewListing(catalogueItem, unit, price, stock))
+        Network.api.createListing(NewListing(catalogueItem, unit, price, stock, description))
         refreshListings()
         Result.success(Unit)
     } catch (e: Exception) {

@@ -80,7 +80,7 @@ private fun ControllerNotice(onSignOut: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Controllers manage EcoShop from the web dashboard, not this app.",
+            "Controllers manage Eco-Shop from the web dashboard, not this app.",
             textAlign = TextAlign.Center,
         )
         Button(onClick = onSignOut, modifier = Modifier.padding(top = 16.dp)) {

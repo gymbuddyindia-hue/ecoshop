@@ -55,6 +55,9 @@ class Listing(models.Model):
     stock_qty = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
     )
+    # Seller's own note to buyers: how it's delivered (jug / bottle / bunch),
+    # variety, freshness — anything a customer may need to know (§4).
+    description = models.TextField(blank=True)
 
     status = models.CharField(
         max_length=20, choices=ListingStatus.choices, default=ListingStatus.DRAFT
@@ -92,6 +95,10 @@ class ListingPhoto(models.Model):
     )
     image = models.ImageField(upload_to=listing_photo_path)
     order_index = models.PositiveSmallIntegerField(default=0)
+    # Photos added to a live listing wait for controller verification before
+    # customers see them; photos on a not-yet-live listing are reviewed together
+    # with the listing itself, so they start approved (§5).
+    is_approved = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

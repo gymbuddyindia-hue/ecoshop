@@ -29,10 +29,9 @@ private fun parseHttpError(e: HttpException): String? {
     } ?: return null
 
     return try {
-        val root = errorJson.parseToJsonElement(body)
-        if (root is JsonObject) {
+        when (val root = errorJson.parseToJsonElement(body)) {
             // {"detail": "..."} or {"field": ["message", ...]} or {"field": "message"}
-            (root["detail"] as? JsonPrimitive)?.contentOrNull()
+            is JsonObject -> (root["detail"] as? JsonPrimitive)?.contentOrNull()
                 ?: root.values.firstNotNullOfOrNull { value ->
                     when (value) {
                         is JsonArray -> (value.firstOrNull() as? JsonPrimitive)?.contentOrNull()
@@ -40,8 +39,9 @@ private fun parseHttpError(e: HttpException): String? {
                         else -> null
                     }
                 }
-        } else {
-            null
+            // Non-field errors come back as a top-level list, e.g. ["We do not deliver..."]
+            is JsonArray -> (root.firstOrNull() as? JsonPrimitive)?.contentOrNull()
+            else -> null
         }
     } catch (ex: Exception) {
         null

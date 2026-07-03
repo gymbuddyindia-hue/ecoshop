@@ -10,14 +10,29 @@ from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
 class ListingPhotoSerializer(serializers.ModelSerializer):
     class Meta:
         model = ListingPhoto
-        fields = ["id", "image", "order_index"]
-        read_only_fields = ["id"]
+        fields = ["id", "image", "order_index", "is_approved"]
+        read_only_fields = ["id", "is_approved"]
+
+
+class PendingPhotoSerializer(serializers.ModelSerializer):
+    """A photo awaiting verification, with the context the controller needs to
+    decide (which listing, whose, still live?)."""
+
+    listing = serializers.IntegerField(source="listing_id", read_only=True)
+    item_name = serializers.CharField(source="listing.catalogue_item.name_en", read_only=True)
+    seller_name = serializers.CharField(source="listing.seller.name", read_only=True)
+    listing_status = serializers.CharField(source="listing.status", read_only=True)
+
+    class Meta:
+        model = ListingPhoto
+        fields = ["id", "image", "listing", "item_name", "seller_name", "listing_status", "created_at"]
+        read_only_fields = fields
 
 
 class ListingSerializer(serializers.ModelSerializer):
     """Read representation, with nested photos and friendly labels."""
 
-    photos = ListingPhotoSerializer(many=True, read_only=True)
+    photos = serializers.SerializerMethodField()
     item_name = serializers.CharField(source="catalogue_item.name_en", read_only=True)
     section = serializers.CharField(source="catalogue_item.section.slug", read_only=True)
     seller_name = serializers.CharField(source="seller.name", read_only=True)
@@ -38,6 +53,7 @@ class ListingSerializer(serializers.ModelSerializer):
             "proposed_price",
             "approved_price",
             "stock_qty",
+            "description",
             "status",
             "pull_reason",
             "photos",
@@ -45,6 +61,22 @@ class ListingSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_photos(self, obj: Listing):
+        """Customers only ever see verified photos. The owning farmer and
+        controllers see every photo (so a farmer can tell a pending upload is
+        still under review)."""
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        can_see_all = bool(
+            user
+            and user.is_authenticated
+            and (user.is_controller or obj.seller_id == user.id)
+        )
+        photos = obj.photos.all()
+        if not can_see_all:
+            photos = [p for p in photos if p.is_approved]
+        return ListingPhotoSerializer(photos, many=True, context=self.context).data
 
 
 class ListingWriteSerializer(serializers.ModelSerializer):
@@ -60,6 +92,7 @@ class ListingWriteSerializer(serializers.ModelSerializer):
             "unit",
             "proposed_price",
             "stock_qty",
+            "description",
             "is_department",
         ]
 

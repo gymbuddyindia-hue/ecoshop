@@ -11,6 +11,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Avg
+from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -19,16 +20,25 @@ from rest_framework.response import Response
 
 from apps.orders.models import OrderItem
 
-from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingStatus
+from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
 from .serializers import (
     ApproveSerializer,
     ListingPhotoSerializer,
     ListingSerializer,
     ListingWriteSerializer,
+    PendingPhotoSerializer,
     PullSerializer,
 )
 
-CONTROLLER_ACTIONS = {"approve", "reject", "pull", "inventory"}
+CONTROLLER_ACTIONS = {
+    "approve",
+    "reject",
+    "pull",
+    "inventory",
+    "pending_photos",
+    "approve_photo",
+    "reject_photo",
+}
 FARMER_EDITABLE_STATUSES = {
     ListingStatus.DRAFT,
     ListingStatus.PENDING,
@@ -56,7 +66,13 @@ class ListingPermission(BasePermission):
             if user.is_farmer:
                 return obj.seller_id == user.id or obj.status == ListingStatus.LIVE
             return obj.status == ListingStatus.LIVE
-        # Write: only the owning farmer, only while still editable.
+        # Adding a photo is allowed on any status the owner still controls,
+        # including live listings — the photo just goes through verification
+        # before customers see it (§5). This is not a general edit.
+        if view.action == "add_photo":
+            return user.is_farmer and obj.seller_id == user.id
+        # Other writes (price / stock): only the owning farmer, only while the
+        # listing is still editable.
         return (
             user.is_farmer
             and obj.seller_id == user.id
@@ -274,5 +290,43 @@ class ListingViewSet(viewsets.ModelViewSet):
             data=request.data, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save(listing=listing)
+        # A controller's own upload is trusted. A farmer adding a photo to a
+        # listing that is already live needs a verification pass before the
+        # photo reaches customers; on a not-yet-live listing the photo is
+        # reviewed together with the listing, so it starts approved (§5).
+        needs_review = not user.is_controller and listing.status == ListingStatus.LIVE
+        serializer.save(listing=listing, is_approved=not needs_review)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], url_path="pending-photos")
+    def pending_photos(self, request):
+        """Controller verification queue: every photo awaiting review, newest
+        first, with the listing context needed to decide."""
+        photos = (
+            ListingPhoto.objects.filter(is_approved=False)
+            .select_related("listing", "listing__catalogue_item", "listing__seller")
+            .order_by("-created_at")
+        )
+        data = PendingPhotoSerializer(
+            photos, many=True, context={"request": request}
+        ).data
+        return Response(data)
+
+    @action(detail=True, methods=["post"], url_path=r"photos/(?P<photo_pk>[^/.]+)/approve")
+    def approve_photo(self, request, pk=None, photo_pk=None):
+        """Verify a photo so it goes live alongside the listing (§5)."""
+        listing = self.get_object()
+        photo = get_object_or_404(listing.photos, pk=photo_pk)
+        photo.is_approved = True
+        photo.save(update_fields=["is_approved"])
+        return Response(
+            ListingPhotoSerializer(photo, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"], url_path=r"photos/(?P<photo_pk>[^/.]+)/reject")
+    def reject_photo(self, request, pk=None, photo_pk=None):
+        """Reject an unverified photo: it is removed, never shown to customers."""
+        listing = self.get_object()
+        photo = get_object_or_404(listing.photos, pk=photo_pk)
+        photo.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

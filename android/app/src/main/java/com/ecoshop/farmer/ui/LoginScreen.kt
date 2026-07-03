@@ -42,7 +42,13 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>, onSignup: () 
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("EcoShop", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Eco-Shop", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Makkaraparamba Agricultural Office",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
         Text("Sign in", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(24.dp))
 
@@ -93,7 +99,7 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>, onSignup: () 
         }
         Spacer(Modifier.height(24.dp))
         Text(
-            "All rights reserved. Sanin Nisar Fahad.",
+            "© 2026 GymBuddy India. All rights reserved.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

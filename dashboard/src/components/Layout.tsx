@@ -4,6 +4,7 @@ import './layout.css'
 
 const NAV = [
   { to: '/listings', label: 'Listings', icon: '🧺' },
+  { to: '/photo-checks', label: 'Photo checks', icon: '📷' },
   { to: '/inventory', label: 'Inventory', icon: '📦' },
   { to: '/catalogue', label: 'Catalogue', icon: '📒' },
   { to: '/farmers', label: 'Farmers', icon: '🧑‍🌾' },
@@ -21,8 +22,8 @@ export function Layout() {
         <div className="brand">
           <span className="brand-mark">🌱</span>
           <div>
-            <strong>EcoShop</strong>
-            <span className="brand-sub">Control panel</span>
+            <strong>Eco-Shop</strong>
+            <span className="brand-sub">Makkaraparamba Agricultural Office</span>
           </div>
         </div>
 
@@ -42,12 +43,12 @@ export function Layout() {
         </nav>
 
         <div className="sidebar-foot muted">
-          Makkaraparamba Panchayat
+          Makkaraparamba Agricultural Office
           <br />
           Department of Agriculture
           <br />
           <br />
-          All rights reserved. Sanin Nisar Fahad.
+          © 2026 GymBuddy India. All rights reserved.
         </div>
       </aside>
 

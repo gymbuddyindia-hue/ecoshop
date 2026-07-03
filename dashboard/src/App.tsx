@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './lib/auth'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { Listings } from './pages/Listings'
+import { PhotoChecks } from './pages/PhotoChecks'
 import { Inventory } from './pages/Inventory'
 import { Catalogue } from './pages/Catalogue'
 import { Farmers } from './pages/Farmers'
@@ -41,6 +42,7 @@ export function App() {
             <Route path="/login" element={<LoginRoute />} />
             <Route element={<Protected />}>
               <Route path="/listings" element={<Listings />} />
+              <Route path="/photo-checks" element={<PhotoChecks />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route path="/catalogue" element={<Catalogue />} />
               <Route path="/farmers" element={<Farmers />} />

@@ -324,3 +324,75 @@ class ListingPhotoTests(ListingFixtureMixin, APITestCase):
             self.client.post(url, {"image": make_image(f"p{i}.png")}, format="multipart")
         resp = self.client.post(url, {"image": make_image("p6.png")}, format="multipart")
         self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
+
+    def test_photo_on_pending_listing_is_approved(self):
+        """A photo on a not-yet-live listing is reviewed with the listing, so it
+        starts approved."""
+        listing = self.make_listing(status_=ListingStatus.PENDING)
+        self.client.force_authenticate(self.farmer)
+        self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertTrue(listing.photos.get().is_approved)
+
+    def test_photo_on_live_listing_needs_verification(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(listing.photos.get().is_approved)
+
+    def test_customer_does_not_see_unverified_photo(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        listing.photos.create(image="listings/x/p.png", is_approved=False)
+        listing.photos.create(image="listings/x/q.png", is_approved=True)
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("listings:listing-detail", args=[listing.id]))
+        self.assertEqual(len(resp.data["photos"]), 1)
+
+    def test_owner_sees_own_unverified_photo(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        listing.photos.create(image="listings/x/p.png", is_approved=False)
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(reverse("listings:listing-detail", args=[listing.id]))
+        self.assertEqual(len(resp.data["photos"]), 1)
+
+    def test_controller_approves_photo_then_customer_sees_it(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        photo = listing.photos.create(image="listings/x/p.png", is_approved=False)
+        self.client.force_authenticate(self.secondary)
+        # Pending queue lists it.
+        queue = self.client.get(reverse("listings:listing-pending-photos"))
+        self.assertEqual(len(queue.data), 1)
+        # Approve it.
+        resp = self.client.post(
+            reverse("listings:listing-approve-photo", args=[listing.id, photo.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        photo.refresh_from_db()
+        self.assertTrue(photo.is_approved)
+        # Customer now sees it.
+        self.client.force_authenticate(self.customer)
+        detail = self.client.get(reverse("listings:listing-detail", args=[listing.id]))
+        self.assertEqual(len(detail.data["photos"]), 1)
+
+    def test_controller_rejects_photo(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        photo = listing.photos.create(image="listings/x/p.png", is_approved=False)
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-reject-photo", args=[listing.id, photo.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(listing.photos.count(), 0)
+
+    def test_farmer_cannot_access_pending_queue(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.get(reverse("listings:listing-pending-photos"))
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)

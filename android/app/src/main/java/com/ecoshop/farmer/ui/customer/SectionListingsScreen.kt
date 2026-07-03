@@ -140,6 +140,16 @@ private fun ProductCard(listing: Listing, onAdd: () -> Unit) {
             val price = listing.approved_price ?: listing.proposed_price
             Text("Rs $price / ${listing.unit_name}", style = MaterialTheme.typography.bodyMedium)
             Text("Sold by ${listing.seller_name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (listing.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    listing.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
         Button(onClick = onAdd) { Text("Add") }
     }

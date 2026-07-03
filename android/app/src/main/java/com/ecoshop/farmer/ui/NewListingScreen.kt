@@ -51,6 +51,7 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
     var price by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<PriceHint?>(null) }
@@ -146,6 +147,21 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Description (optional)") },
+                placeholder = { Text("e.g. Sold in a 500 ml glass bottle. Raw forest honey.") },
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Add anything a buyer should know: how it is packed or delivered (bottle, jug, bunch), variety, or freshness.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             (error ?: loadError)?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
@@ -157,7 +173,7 @@ fun NewListingScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit)
                     error = null
                     busy = true
                     scope.launch {
-                        val result = vm.createListing(item.id, item.default_unit, price.trim(), stock.trim())
+                        val result = vm.createListing(item.id, item.default_unit, price.trim(), stock.trim(), description.trim())
                         busy = false
                         if (result.isSuccess) {
                             onDone()

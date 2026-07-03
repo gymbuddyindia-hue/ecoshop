@@ -51,7 +51,16 @@ fun ShopScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("EcoShop") },
+                title = {
+                    Column {
+                        Text("Eco-Shop", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Makkaraparamba Agricultural Office",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
