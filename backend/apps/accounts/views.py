@@ -9,6 +9,8 @@ from django.db.models import Q
 from rest_framework import generics, mixins, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .models import Role, User
 from .permissions import IsController
@@ -19,6 +21,14 @@ from .serializers import (
     SetPasswordSerializer,
     UserSerializer,
 )
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    """Login (phone + password) with a per-client rate limit, so a stolen or
+    guessed number can't be brute-forced against short numeric PINs."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
 
 class CustomerSignupView(generics.CreateAPIView):

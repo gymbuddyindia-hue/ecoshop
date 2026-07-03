@@ -1,8 +1,25 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Release signing is read from keystore.properties at the repo root (git-ignored).
+// Copy keystore.properties.example, fill it in, and place your .jks alongside.
+// Without it, the release build stays unsigned (fine for local test builds).
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) FileInputStream(keystorePropsFile).use { load(it) }
+}
+val hasReleaseKeystore = keystorePropsFile.exists()
+
+// The API base URL is overridable per build: pass -PapiBaseUrl=https://... (or set
+// apiBaseUrl in gradle.properties / local.properties) to point at your backend.
+fun apiBaseUrl(default: String): String =
+    (project.findProperty("apiBaseUrl") as String?) ?: default
 
 android {
     namespace = "com.ecoshop.farmer"
@@ -16,11 +33,26 @@ android {
         versionName = "0.1"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Points at the dev backend over a USB adb-reverse tunnel (router
             // blocks device-to-device Wi-Fi traffic). Use 10.0.2.2 for the emulator.
-            buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8000/\"")
+            // Override with -PapiBaseUrl=... when testing against a staging server.
+            buildConfigField(
+                "String", "API_BASE_URL",
+                "\"${apiBaseUrl("http://127.0.0.1:8000/")}\"",
+            )
         }
         release {
             isMinifyEnabled = false
@@ -28,7 +60,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
+            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("release")
+            // MUST be overridden for a real release: -PapiBaseUrl=https://your-backend/
+            // The placeholder is intentionally invalid so an unconfigured release fails
+            // fast instead of silently pointing at the emulator loopback.
+            buildConfigField(
+                "String", "API_BASE_URL",
+                "\"${apiBaseUrl("https://set-apiBaseUrl-for-release.invalid/")}\"",
+            )
         }
     }
 

@@ -29,6 +29,9 @@ android/**/build/
 *.apk
 *.aab
 *.keystore
+*.jks
+# Release signing secrets — never commit. Only the .example is tracked.
+/android/keystore.properties
 # Keep the Gradle wrapper jar tracked (needed to build); it is not a build artifact.
 
 # --- Editors / OS ---

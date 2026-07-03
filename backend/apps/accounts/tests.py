@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from rest_framework import status
@@ -204,3 +205,21 @@ class LoginAndMeTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["phone"], "9876543210")
         self.assertEqual(resp.data["role"], Role.CUSTOMER)
+
+
+class LoginThrottleTests(APITestCase):
+    """The login endpoint is rate-limited (default 10/min) to slow brute force."""
+
+    def setUp(self):
+        cache.clear()  # throttle counters live in the cache; start clean
+        User.objects.create_customer(phone="9876543210", password="pass12")
+
+    def tearDown(self):
+        cache.clear()  # don't leak throttle state into other tests
+
+    def test_login_is_throttled_after_the_limit(self):
+        url = reverse("token_obtain_pair")
+        creds = {"phone": "9876543210", "password": "pass12"}
+        statuses = [self.client.post(url, creds).status_code for _ in range(11)]
+        self.assertEqual(statuses[0], status.HTTP_200_OK)
+        self.assertEqual(statuses[-1], status.HTTP_429_TOO_MANY_REQUESTS)
