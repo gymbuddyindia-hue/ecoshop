@@ -115,7 +115,7 @@ class AppViewModel : ViewModel() {
                 val mine = Network.api.listings().filter { myId == null || it.seller == myId }
                 _listings.value = ListingsState(items = mine)
             } catch (e: Exception) {
-                _listings.value = ListingsState(error = e.message ?: "Could not load listings.")
+                _listings.value = ListingsState(error = e.userMessage())
             }
         }
     }
@@ -139,7 +139,7 @@ class AppViewModel : ViewModel() {
         refreshListings()
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(Exception(e.userMessage()))
     }
 
     suspend fun priceHint(itemId: Int): PriceHint? =
@@ -154,7 +154,7 @@ class AppViewModel : ViewModel() {
         refreshListings()
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(Exception(e.userMessage()))
     }
 
     fun listingById(id: Int): Listing? = _listings.value.items.firstOrNull { it.id == id }
@@ -170,7 +170,7 @@ class AppViewModel : ViewModel() {
             try {
                 _orders.value = OrdersState(items = Network.api.fulfilments())
             } catch (e: Exception) {
-                _orders.value = OrdersState(error = e.message ?: "Could not load orders.")
+                _orders.value = OrdersState(error = e.userMessage())
             }
         }
     }
@@ -180,6 +180,6 @@ class AppViewModel : ViewModel() {
         refreshOrders()
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(Exception(e.userMessage()))
     }
 }

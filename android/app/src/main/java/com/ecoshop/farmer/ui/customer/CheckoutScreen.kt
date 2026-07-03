@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ecoshop.farmer.data.Address
+import com.ecoshop.farmer.data.CustomerOrder
 import kotlinx.coroutines.launch
 
 private val PAYMENT_MODES = listOf(
@@ -63,6 +65,7 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
     var addingAddress by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var placedOrder by remember { mutableStateOf<CustomerOrder?>(null) }
 
     LaunchedEffect(Unit) {
         cvm.loadAddresses()
@@ -70,6 +73,11 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
     }
     LaunchedEffect(addresses) {
         if (selectedAddress == null) selectedAddress = addresses.firstOrNull()?.id
+    }
+
+    placedOrder?.let { order ->
+        OrderPlacedScreen(order = order, onViewOrders = onPlaced)
+        return
     }
 
     Scaffold(
@@ -108,10 +116,13 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
                     onCancel = { addingAddress = false },
                     onSave = { label, line, pin, phone ->
                         scope.launch {
-                            cvm.addAddress(label, line, pin, phone).onSuccess {
-                                selectedAddress = it.id
-                                addingAddress = false
-                            }
+                            error = null
+                            cvm.addAddress(label, line, pin, phone)
+                                .onSuccess {
+                                    selectedAddress = it.id
+                                    addingAddress = false
+                                }
+                                .onFailure { error = it.message ?: "Could not save that address." }
                         }
                     },
                 )
@@ -147,7 +158,7 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
                     scope.launch {
                         val result = cvm.checkout(addr, paymentMode)
                         busy = false
-                        result.onSuccess { onPlaced() }
+                        result.onSuccess { placedOrder = it }
                             .onFailure { error = it.message ?: "Could not place the order." }
                     }
                 },
@@ -156,6 +167,38 @@ fun CheckoutScreen(cvm: CustomerViewModel, onPlaced: () -> Unit, onBack: () -> U
             ) {
                 if (busy) CircularProgressIndicator(modifier = Modifier.height(20.dp)) else Text("Place order")
             }
+        }
+    }
+}
+
+@Composable
+private fun OrderPlacedScreen(order: CustomerOrder, onViewOrders: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.height(72.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Order placed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Thank you! Order #${order.id} for Rs ${order.total} is confirmed. " +
+                "The farmer will prepare your items for delivery.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onViewOrders, modifier = Modifier.fillMaxWidth()) {
+            Text("View my orders")
         }
     }
 }

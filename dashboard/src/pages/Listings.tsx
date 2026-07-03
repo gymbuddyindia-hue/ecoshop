@@ -19,6 +19,10 @@ function statusLabel(s: ListingStatus): string {
   return s.replace(/_/g, ' ')
 }
 
+function pendingPhotoCount(l: Listing): number {
+  return l.photos.filter((p) => !p.is_approved).length
+}
+
 export function Listings() {
   const { user } = useAuth()
   const qc = useQueryClient()
@@ -90,7 +94,13 @@ export function Listings() {
                 <td>
                   <strong>{l.item_name}</strong>
                   {l.is_department && <span className="tag-dept">Dept</span>}
+                  {pendingPhotoCount(l) > 0 && (
+                    <span className="tag-photo" title="Photos awaiting verification">
+                      {pendingPhotoCount(l)} photo{pendingPhotoCount(l) > 1 ? 's' : ''} to check
+                    </span>
+                  )}
                   <div className="muted small">{l.section.replace(/-/g, ' ')}</div>
+                  {l.description && <div className="muted small listing-desc">{l.description}</div>}
                 </td>
                 <td>{l.seller_name || `#${l.seller}`}</td>
                 <td>₹{l.proposed_price}</td>

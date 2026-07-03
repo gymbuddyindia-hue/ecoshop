@@ -93,7 +93,7 @@ class CustomerViewModel : ViewModel() {
             _addresses.value = _addresses.value + created
             Result.success(created)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(e.userMessage()))
         }
 
     // --- Serviceable delivery areas ---
