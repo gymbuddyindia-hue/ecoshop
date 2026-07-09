@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.conf import settings
 from rest_framework import serializers
 
 from .models import (
@@ -103,6 +104,16 @@ class CheckoutSerializer(serializers.Serializer):
         if address.customer_id != self.context["request"].user.id:
             raise serializers.ValidationError("That address is not yours.")
         return address
+
+    def validate_payment_mode(self, mode: str) -> str:
+        # Prepaid stays rejected until the Razorpay integration is live
+        # (settings.PREPAID_ENABLED). The app hides the option too; this is the
+        # server-side guarantee.
+        if mode == PaymentMode.PREPAID and not settings.PREPAID_ENABLED:
+            raise serializers.ValidationError(
+                "Online payment is not available yet. Please choose cash or UPI at delivery."
+            )
+        return mode
 
 
 class SellerFulfilmentSerializer(FulfilmentItemsMixin):

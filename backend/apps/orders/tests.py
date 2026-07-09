@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -66,6 +67,32 @@ class OrderFixtureMixin:
                 {"listing": self.listing_b.id, "qty": "3"},
             ],
         }
+
+
+class PrepaidRolloutTests(OrderFixtureMixin, APITestCase):
+    """Prepaid checkout stays off until Razorpay is live (PREPAID_ENABLED)."""
+
+    def test_prepaid_rejected_while_disabled(self):
+        self.client.force_authenticate(self.customer)
+        payload = self.checkout_payload(mode=PaymentMode.PREPAID)
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Order.objects.count(), 0)
+
+    @override_settings(PREPAID_ENABLED=True)
+    def test_prepaid_accepted_once_enabled(self):
+        self.client.force_authenticate(self.customer)
+        payload = self.checkout_payload(mode=PaymentMode.PREPAID)
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+    def test_cod_modes_unaffected(self):
+        self.client.force_authenticate(self.customer)
+        for mode in (PaymentMode.COD_CASH, PaymentMode.COD_UPI):
+            resp = self.client.post(
+                reverse("orders:order-list"), self.checkout_payload(mode=mode), format="json"
+            )
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED, mode)
 
 
 class CheckoutTests(OrderFixtureMixin, APITestCase):

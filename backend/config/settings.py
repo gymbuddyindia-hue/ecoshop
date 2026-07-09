@@ -187,10 +187,36 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Uploaded media (listing photos) go to S3-compatible object storage whenever
+# STORAGE_BUCKET is set (S3 / Cloudflare R2 / Supabase — anything speaking the
+# S3 API). Locally it stays on disk. Object storage matters in production:
+# most hosts have ephemeral disks, so local files vanish on every redeploy.
+STORAGE_BUCKET = os.getenv("STORAGE_BUCKET", "")
+
+if STORAGE_BUCKET:
+    _media_storage = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": STORAGE_BUCKET,
+            "access_key": os.getenv("STORAGE_ACCESS_KEY", ""),
+            "secret_key": os.getenv("STORAGE_SECRET_KEY", ""),
+            # Endpoint is required for non-AWS providers (R2/Supabase); leave
+            # unset for real AWS S3.
+            "endpoint_url": os.getenv("STORAGE_ENDPOINT") or None,
+            "region_name": os.getenv("STORAGE_REGION") or None,
+            # Bucket stays private; photo URLs are signed and expire. Flip
+            # STORAGE_QUERYSTRING_AUTH=False + default_acl for a public bucket.
+            "querystring_auth": env_bool("STORAGE_QUERYSTRING_AUTH", True),
+            "file_overwrite": False,
+        },
+    }
+else:
+    _media_storage = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+
 # WhiteNoise's compressed + hashed static storage in production (run
 # `collectstatic` on deploy). Plain storage in dev so nothing needs building.
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": _media_storage,
     "staticfiles": {
         "BACKEND": (
             "django.contrib.staticfiles.storage.StaticFilesStorage"
@@ -229,3 +255,8 @@ if not DEBUG:
 # Commission defaults (overridable per-version in the database). See §7.
 DEFAULT_DEPARTMENT_PCT = 10
 DEFAULT_FARMER_PCT = 90
+
+# Prepaid (Razorpay) rollout switch. Off at launch — the checkout API rejects
+# prepaid orders while this is False. Flip via env once Razorpay is live; the
+# COD modes (cash / UPI at delivery) are unaffected.
+PREPAID_ENABLED = env_bool("PREPAID_ENABLED", False)

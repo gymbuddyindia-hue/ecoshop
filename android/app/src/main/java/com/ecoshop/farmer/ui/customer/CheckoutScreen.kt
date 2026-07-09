@@ -45,11 +45,16 @@ import com.ecoshop.farmer.data.Address
 import com.ecoshop.farmer.data.CustomerOrder
 import kotlinx.coroutines.launch
 
-private val PAYMENT_MODES = listOf(
-    "cod_cash" to "Cash on delivery",
-    "cod_upi" to "UPI at delivery",
-    "prepaid" to "Pay now (prepaid)",
-)
+// Flip to true once the Razorpay account is live and the payment flow is
+// integrated (planned ~2-3 weeks post-launch). The backend independently
+// rejects prepaid checkouts while PREPAID_ENABLED is off server-side.
+private const val PREPAID_ENABLED = false
+
+private val PAYMENT_MODES = buildList {
+    add("cod_cash" to "Cash on delivery")
+    add("cod_upi" to "UPI at delivery")
+    if (PREPAID_ENABLED) add("prepaid" to "Pay now (prepaid)")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
