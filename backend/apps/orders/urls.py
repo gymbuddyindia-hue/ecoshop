@@ -1,7 +1,9 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
     AddressViewSet,
+    DepartmentUpiView,
     FulfilmentViewSet,
     OrderViewSet,
     ServiceableAreaViewSet,
@@ -15,4 +17,6 @@ router.register("fulfilments", FulfilmentViewSet, basename="fulfilment")
 router.register("serviceable-areas", ServiceableAreaViewSet, basename="serviceablearea")
 router.register("", OrderViewSet, basename="order")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("department-upi/", DepartmentUpiView.as_view(), name="department-upi"),
+] + router.urls

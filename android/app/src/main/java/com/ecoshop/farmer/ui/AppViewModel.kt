@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ecoshop.farmer.data.CatalogueItem
 import com.ecoshop.farmer.data.DeliveryUpdate
+import com.ecoshop.farmer.data.DepartmentUpi
 import com.ecoshop.farmer.data.Fulfilment
 import com.ecoshop.farmer.data.Listing
 import com.ecoshop.farmer.data.LoginRequest
@@ -174,6 +175,17 @@ class AppViewModel : ViewModel() {
             }
         }
     }
+
+    // Cached once per session; the department's UPI rarely changes.
+    private var cachedDepartmentUpi: DepartmentUpi? = null
+
+    /** The department's UPI (QR shown at COD-UPI deliveries). Null if unavailable. */
+    suspend fun departmentUpi(): DepartmentUpi? =
+        cachedDepartmentUpi ?: try {
+            Network.api.departmentUpi().also { cachedDepartmentUpi = it }
+        } catch (e: Exception) {
+            null
+        }
 
     suspend fun updateDelivery(fulfilmentId: Int, status: String): Result<Unit> = try {
         Network.api.updateDelivery(fulfilmentId, DeliveryUpdate(status))

@@ -14,14 +14,24 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsController, IsControllerOrReadOnly, IsCustomer
 from apps.ledger.services import record_payment_confirmed
 
-from .models import Address, Fulfilment, Order, PaymentMode, PaymentStatus, ServiceableArea
+from .models import (
+    Address,
+    DepartmentUpi,
+    Fulfilment,
+    Order,
+    PaymentMode,
+    PaymentStatus,
+    ServiceableArea,
+)
 from .serializers import (
     AddressSerializer,
     CheckoutSerializer,
+    DepartmentUpiSerializer,
     OrderSerializer,
     SellerFulfilmentSerializer,
     ServiceableAreaSerializer,
@@ -40,6 +50,30 @@ class ServiceableAreaViewSet(viewsets.ModelViewSet):
     queryset = ServiceableArea.objects.all()
     serializer_class = ServiceableAreaSerializer
     permission_classes = [IsControllerOrReadOnly]
+
+
+class DepartmentUpiView(APIView):
+    """The department's UPI details (§6 money flow: everything is paid to the
+    department first; farmer shares are settled from the ledger afterwards).
+
+    GET: any authenticated user — the farmer app renders this as the QR the
+    customer scans at delivery for COD-UPI orders.
+    PUT: controllers set/update the VPA from the dashboard.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [IsController()]
+        return [IsAuthenticated()]
+
+    def get(self, request):
+        return Response(DepartmentUpiSerializer(DepartmentUpi.load()).data)
+
+    def put(self, request):
+        serializer = DepartmentUpiSerializer(DepartmentUpi.load(), data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
 
 class AddressViewSet(viewsets.ModelViewSet):

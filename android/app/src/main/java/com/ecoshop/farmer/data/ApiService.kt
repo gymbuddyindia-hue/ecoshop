@@ -60,6 +60,9 @@ interface ApiService {
     @GET("api/orders/fulfilments/")
     suspend fun fulfilments(): List<Fulfilment>
 
+    @GET("api/orders/department-upi/")
+    suspend fun departmentUpi(): DepartmentUpi
+
     @PATCH("api/orders/fulfilments/{id}/")
     suspend fun updateDelivery(@Path("id") id: Int, @Body body: DeliveryUpdate): Fulfilment
 }

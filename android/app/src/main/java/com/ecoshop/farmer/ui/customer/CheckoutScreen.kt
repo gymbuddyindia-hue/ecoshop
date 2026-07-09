@@ -52,7 +52,7 @@ private const val PREPAID_ENABLED = false
 
 private val PAYMENT_MODES = buildList {
     add("cod_cash" to "Cash on delivery")
-    add("cod_upi" to "UPI at delivery")
+    add("cod_upi" to "UPI at delivery (pay to the department's UPI)")
     if (PREPAID_ENABLED) add("prepaid" to "Pay now (prepaid)")
 }
 

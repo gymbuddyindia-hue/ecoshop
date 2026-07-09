@@ -69,6 +69,38 @@ class OrderFixtureMixin:
         }
 
 
+class DepartmentUpiTests(OrderFixtureMixin, APITestCase):
+    """Department UPI setting: controllers set it, any signed-in user reads it
+    (the farmer app renders it as the QR shown at COD-UPI deliveries)."""
+
+    def test_controller_sets_and_farmer_reads(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.put(
+            reverse("orders:department-upi"),
+            {"vpa": "makkaraparamba@sbi", "payee_name": "Makkaraparamba Agri Office"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.get(reverse("orders:department-upi"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["vpa"], "makkaraparamba@sbi")
+
+    def test_farmer_cannot_set(self):
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.put(
+            reverse("orders:department-upi"), {"vpa": "evil@upi"}, format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unset_returns_blank(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("orders:department-upi"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["vpa"], "")
+
+
 class PrepaidRolloutTests(OrderFixtureMixin, APITestCase):
     """Prepaid checkout stays off until Razorpay is live (PREPAID_ENABLED)."""
 

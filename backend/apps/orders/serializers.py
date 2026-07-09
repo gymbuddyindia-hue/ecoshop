@@ -10,12 +10,20 @@ from rest_framework import serializers
 from .models import (
     Address,
     DeliveryStatus,
+    DepartmentUpi,
     Fulfilment,
     Order,
     OrderItem,
     PaymentMode,
     ServiceableArea,
 )
+
+
+class DepartmentUpiSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DepartmentUpi
+        fields = ["vpa", "payee_name", "updated_at"]
+        read_only_fields = ["updated_at"]
 
 
 class AddressSerializer(serializers.ModelSerializer):

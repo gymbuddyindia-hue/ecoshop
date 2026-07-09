@@ -40,6 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import com.ecoshop.farmer.data.DepartmentUpi
 import com.ecoshop.farmer.data.Fulfilment
 import kotlinx.coroutines.launch
 
@@ -49,6 +53,10 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
     val state by vm.orders.collectAsState()
     val scope = rememberCoroutineScope()
     var updatingId by remember { mutableStateOf<Int?>(null) }
+    // Fulfilment whose department-UPI QR is being shown, plus the fetched UPI.
+    var qrFor by remember { mutableStateOf<Fulfilment?>(null) }
+    var departmentUpi by remember { mutableStateOf<DepartmentUpi?>(null) }
+    val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) { vm.refreshOrders() }
 
@@ -60,7 +68,21 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
             )
         },
         bottomBar = { FarmerTabBar(current = "orders", onTab = onTab) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        qrFor?.let { fulfilment ->
+            val upi = departmentUpi
+            if (upi != null && upi.vpa.isNotBlank()) {
+                val amount = fulfilment.items.sumOf { it.line_total.toDoubleOrNull() ?: 0.0 }
+                UpiQrDialog(
+                    upi = upi,
+                    amount = String.format("%.2f", amount),
+                    orderId = fulfilment.order,
+                    onDismiss = { qrFor = null },
+                )
+            }
+        }
+
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading && state.items.isEmpty() ->
@@ -93,6 +115,19 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
                                         updatingId = null
                                     }
                                 },
+                                onShowQr = {
+                                    scope.launch {
+                                        val upi = vm.departmentUpi()
+                                        if (upi == null || upi.vpa.isBlank()) {
+                                            snackbar.showSnackbar(
+                                                "The department's UPI is not set up yet. Please ask the office.",
+                                            )
+                                        } else {
+                                            departmentUpi = upi
+                                            qrFor = fulfilment
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -102,7 +137,12 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
 }
 
 @Composable
-private fun OrderCard(fulfilment: Fulfilment, busy: Boolean, onAdvance: (String) -> Unit) {
+private fun OrderCard(
+    fulfilment: Fulfilment,
+    busy: Boolean,
+    onAdvance: (String) -> Unit,
+    onShowQr: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -144,6 +184,16 @@ private fun OrderCard(fulfilment: Fulfilment, busy: Boolean, onAdvance: (String)
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // COD-UPI: the customer pays the DEPARTMENT's UPI at the door. Show its
+        // QR (with this fulfilment's amount) so the deliverer never uses a
+        // personal UPI. Hidden once the payment is settled.
+        if (fulfilment.payment_mode == "cod_upi" && fulfilment.payment_status == "pending") {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onShowQr, modifier = Modifier.fillMaxWidth()) {
+                Text("Show department UPI QR")
+            }
+        }
 
         val next = nextDelivery(fulfilment.delivery_status)
         if (next != null) {

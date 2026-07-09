@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import Role, User
-from .validators import normalize_phone
+from .validators import normalize_phone, sanitize_name
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -59,6 +59,9 @@ class FarmerWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError(exc.messages)
         return value
 
+    def validate_name(self, value: str) -> str:
+        return sanitize_name(value)
+
     def create(self, validated_data) -> User:
         if not validated_data.get("phone"):
             raise serializers.ValidationError({"phone": "Mobile number is required."})
@@ -98,11 +101,16 @@ class SetPasswordSerializer(serializers.Serializer):
 
 
 class CustomerSignupSerializer(serializers.Serializer):
-    """Self-service customer registration: mobile number + password, no OTP."""
+    """Self-service customer registration: mobile number + password, no OTP.
+
+    Server-side validation runs regardless of any client checks: phone is
+    normalised/validated, the name is sanitised (HTML/control/markup characters
+    stripped, length capped), and the password goes through Django's validators.
+    """
 
     phone = serializers.CharField(max_length=20)
     name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    password = serializers.CharField(write_only=True, min_length=6)
+    password = serializers.CharField(write_only=True, min_length=6, max_length=128)
 
     def validate_phone(self, value: str) -> str:
         try:
@@ -110,10 +118,17 @@ class CustomerSignupSerializer(serializers.Serializer):
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages)
         if User.objects.filter(phone=phone).exists():
+            # Deliberately does not confirm that an account exists (no
+            # enumeration on the public endpoint) — but still points an
+            # already-registered user at the fix.
             raise serializers.ValidationError(
-                "An account with this mobile number already exists."
+                "Could not create the account. If you have registered before, "
+                "please sign in with this number instead."
             )
         return phone
+
+    def validate_name(self, value: str) -> str:
+        return sanitize_name(value)
 
     def validate_password(self, value: str) -> str:
         try:

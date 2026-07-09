@@ -120,6 +120,12 @@ data class Fulfilment(
 data class DeliveryUpdate(val delivery_status: String)
 
 @Serializable
+data class DepartmentUpi(
+    val vpa: String = "",
+    val payee_name: String = "",
+)
+
+@Serializable
 data class SignupRequest(val phone: String, val name: String, val password: String)
 
 @Serializable

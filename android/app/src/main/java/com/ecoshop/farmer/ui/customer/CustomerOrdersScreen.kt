@@ -108,7 +108,7 @@ private fun OrderCard(order: CustomerOrder) {
 
 private fun paymentLabel(mode: String): String = when (mode) {
     "prepaid" -> "Prepaid"
-    "cod_upi" -> "COD, UPI at delivery"
+    "cod_upi" -> "COD, UPI at delivery (department's UPI)"
     "cod_cash" -> "COD, cash at delivery"
     else -> mode
 }

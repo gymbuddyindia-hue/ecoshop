@@ -207,6 +207,83 @@ class LoginAndMeTests(APITestCase):
         self.assertEqual(resp.data["role"], Role.CUSTOMER)
 
 
+class SignupHardeningTests(APITestCase):
+    """Server-side validation/sanitisation on the public signup endpoint."""
+
+    def test_name_is_sanitized(self):
+        resp = self.client.post(
+            reverse("accounts:signup"),
+            {
+                "phone": "9876500001",
+                "name": "  <script>alert(1)</script>Asha  <b>K</b> ",
+                "password": "pass12",
+            },
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(User.objects.get(phone="9876500001").name, "alert(1)Asha K")
+
+    def test_duplicate_phone_gets_generic_message(self):
+        User.objects.create_customer(phone="9876500002", password="pass12")
+        resp = self.client.post(
+            reverse("accounts:signup"),
+            {"phone": "9876500002", "password": "pass12"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        message = str(resp.data["phone"][0])
+        self.assertNotIn("already exists", message)
+        self.assertIn("sign in", message)
+
+    def test_overlong_name_capped(self):
+        resp = self.client.post(
+            reverse("accounts:signup"),
+            {"phone": "9876500003", "name": "x" * 150, "password": "pass12"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertLessEqual(len(User.objects.get(phone="9876500003").name), 100)
+
+
+class LoginLockoutTests(APITestCase):
+    """5 consecutive failures lock the account for 15 minutes; the response is
+    the same generic message as a wrong password (no lockout disclosure)."""
+
+    def setUp(self):
+        cache.clear()
+        User.objects.create_customer(phone="9876543211", password="right1")
+
+    def tearDown(self):
+        cache.clear()
+
+    def _login(self, password):
+        return self.client.post(
+            reverse("token_obtain_pair"), {"phone": "9876543211", "password": password}
+        )
+
+    def test_lockout_after_five_failures_even_with_right_password(self):
+        for _ in range(5):
+            resp = self._login("wrong!")
+            self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+        # Locked now: even the correct password is refused, same generic message.
+        resp = self._login("right1")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(resp.data["detail"], "Incorrect mobile number or password.")
+
+    def test_failure_messages_are_uniform(self):
+        wrong_pw = self._login("wrong!")
+        wrong_number = self.client.post(
+            reverse("token_obtain_pair"), {"phone": "9876000000", "password": "wrong!"}
+        )
+        self.assertEqual(wrong_pw.data["detail"], wrong_number.data["detail"])
+
+    def test_success_resets_failure_count(self):
+        for _ in range(4):
+            self._login("wrong!")
+        self.assertEqual(self._login("right1").status_code, status.HTTP_200_OK)
+        # Counter cleared: four more failures still don't lock.
+        for _ in range(4):
+            self._login("wrong!")
+        self.assertEqual(self._login("right1").status_code, status.HTTP_200_OK)
+
+
 class LoginThrottleTests(APITestCase):
     """The login endpoint is rate-limited (default 10/min) to slow brute force."""
 

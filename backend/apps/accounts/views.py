@@ -5,9 +5,14 @@ Login itself is the JWT token endpoint in config/urls.py (phone + password).
 
 from __future__ import annotations
 
+import logging
+
+from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
-from rest_framework import generics, mixins, permissions, viewsets
+from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -21,21 +26,90 @@ from .serializers import (
     SetPasswordSerializer,
     UserSerializer,
 )
+from .validators import normalize_phone
+
+logger = logging.getLogger("apps.accounts.auth")
+
+# One generic message for every login failure — wrong number, wrong password,
+# AND lockout all read identically, so a caller can't probe which it was.
+GENERIC_LOGIN_ERROR = "Incorrect mobile number or password."
+
+LOCKOUT_MAX_FAILURES = 5
+LOCKOUT_SECONDS = 15 * 60
+
+
+def _mask(phone: str) -> str:
+    """Log-safe form of a phone number (keeps last 4 digits)."""
+    return f"***{phone[-4:]}" if len(phone) >= 4 else "***"
 
 
 class ThrottledTokenObtainPairView(TokenObtainPairView):
-    """Login (phone + password) with a per-client rate limit, so a stolen or
-    guessed number can't be brute-forced against short numeric PINs."""
+    """Login (phone + password), hardened against brute force:
+
+    - Per-client rate limit (scope "login", default 10/min).
+    - Account lockout: 5 consecutive failures locks the account for 15 minutes.
+      Counters live in Django's cache (point the default cache at Redis for
+      multi-worker deploys so counts are shared).
+    - Uniform response: bad number, bad password, and lockout all return the
+      same generic message — nothing to enumerate.
+    - Failures are logged (masked phone) for monitoring.
+    """
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    @staticmethod
+    def _login_key(request) -> str | None:
+        try:
+            return "login-fail:" + normalize_phone(str(request.data.get("phone", "")))
+        except DjangoValidationError:
+            return None  # unparseable phone can't map to an account; no lockout state
+
+    def post(self, request, *args, **kwargs):
+        key = self._login_key(request)
+
+        if key and cache.get(key + ":locked"):
+            logger.warning("login blocked (locked out) phone=%s", _mask(key))
+            return Response({"detail": GENERIC_LOGIN_ERROR}, status=status.HTTP_401_UNAUTHORIZED)
+
+        try:
+            response = super().post(request, *args, **kwargs)
+        except AuthenticationFailed:
+            if key:
+                failures = (cache.get(key) or 0) + 1
+                cache.set(key, failures, timeout=LOCKOUT_SECONDS)
+                if failures >= LOCKOUT_MAX_FAILURES:
+                    cache.set(key + ":locked", True, timeout=LOCKOUT_SECONDS)
+                    cache.delete(key)
+                    logger.warning(
+                        "login lockout engaged phone=%s failures=%d", _mask(key), failures
+                    )
+                else:
+                    logger.info("login failed phone=%s failures=%d", _mask(key), failures)
+            return Response({"detail": GENERIC_LOGIN_ERROR}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if key:  # success clears the consecutive-failure count
+            cache.delete(key)
+        return response
+
 
 class CustomerSignupView(generics.CreateAPIView):
-    """Public endpoint: anyone can register as a customer (mobile + password)."""
+    """Public endpoint: anyone can register as a customer (mobile + password).
+
+    Validation failures are logged server-side for monitoring; the response
+    carries the serializer's message (which never confirms account existence).
+    """
 
     serializer_class = CustomerSignupSerializer
     permission_classes = [permissions.AllowAny]
+
+    def create(self, request, *args, **kwargs):
+        try:
+            return super().create(request, *args, **kwargs)
+        except ValidationError as exc:
+            logger.info("signup validation failed fields=%s", sorted(exc.detail.keys())
+                        if isinstance(exc.detail, dict) else "non_field")
+            raise
 
 
 class FarmerViewSet(

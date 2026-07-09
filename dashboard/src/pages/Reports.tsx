@@ -131,6 +131,8 @@ export function Reports() {
         </div>
       )}
 
+      <DepartmentUpiCard />
+
       <div className="filter-bar card">
         <label className="filter-field">
           <span>From</span>
@@ -376,6 +378,91 @@ function Total({ label, value, accent }: { label: string; value: string; accent?
     <div className={`total-card${accent ? ' is-accent' : ''}`}>
       <span className="total-label">{label}</span>
       <span className="total-value">{value}</span>
+    </div>
+  )
+}
+
+interface DepartmentUpiData {
+  vpa: string
+  payee_name: string
+}
+
+function DepartmentUpiCard() {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [vpa, setVpa] = useState('')
+  const [payeeName, setPayeeName] = useState('')
+
+  const upi = useQuery({
+    queryKey: ['department-upi'],
+    queryFn: () => api<DepartmentUpiData>('/api/orders/department-upi/'),
+  })
+
+  const save = useMutation({
+    mutationFn: () =>
+      api('/api/orders/department-upi/', {
+        method: 'PUT',
+        body: { vpa: vpa.trim(), payee_name: payeeName.trim() },
+      }),
+    onSuccess: () => {
+      setEditing(false)
+      qc.invalidateQueries({ queryKey: ['department-upi'] })
+    },
+  })
+  const errorMsg = save.error instanceof ApiError ? save.error.message : ''
+
+  function startEdit() {
+    setVpa(upi.data?.vpa ?? '')
+    setPayeeName(upi.data?.payee_name ?? '')
+    setEditing(true)
+  }
+
+  return (
+    <div className="card" style={{ padding: '1rem', marginBottom: '1.25rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div>
+          <strong>Department UPI</strong>
+          <div className="muted small">
+            Shown as the payment QR at COD-UPI deliveries. All money is collected by the
+            department; farmer shares are settled from the ledger.
+          </div>
+          {!editing && (
+            <div style={{ marginTop: '0.4rem' }}>
+              {upi.data?.vpa
+                ? <>UPI ID: <strong>{upi.data.vpa}</strong>{upi.data.payee_name && <span className="muted"> · {upi.data.payee_name}</span>}</>
+                : <span className="muted">Not set yet — deliverers cannot show a UPI QR until this is set.</span>}
+            </div>
+          )}
+        </div>
+        {!editing && (
+          <button className="btn btn-ghost btn-sm" onClick={startEdit}>
+            {upi.data?.vpa ? 'Edit' : 'Set UPI ID'}
+          </button>
+        )}
+      </div>
+
+      {editing && (
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'flex-end', marginTop: '0.75rem' }}>
+          <label className="field" style={{ flex: '1 1 220px' }}>
+            <span>UPI ID (VPA)</span>
+            <input className="input" placeholder="office@sbi" value={vpa}
+              onChange={(e) => setVpa(e.target.value)} />
+          </label>
+          <label className="field" style={{ flex: '1 1 220px' }}>
+            <span>Payee name</span>
+            <input className="input" placeholder="Makkaraparamba Agri Office" value={payeeName}
+              onChange={(e) => setPayeeName(e.target.value)} />
+          </label>
+          <button className="btn btn-primary" onClick={() => save.mutate()}
+            disabled={save.isPending || !vpa.trim()}>
+            Save
+          </button>
+          <button className="btn btn-ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          {errorMsg && <div className="login-error" style={{ flexBasis: '100%' }}>{errorMsg}</div>}
+        </div>
+      )}
     </div>
   )
 }

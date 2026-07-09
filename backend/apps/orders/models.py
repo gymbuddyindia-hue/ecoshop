@@ -139,3 +139,35 @@ class ServiceableArea(models.Model):
 
     def __str__(self) -> str:
         return f"{self.pincode} {self.place_name}".strip()
+
+
+class DepartmentUpi(models.Model):
+    """The department's UPI details, shown as a QR at delivery for COD-UPI.
+
+    All customer money goes to the department first (the farmer's share is paid
+    out afterwards per the ledger), so the QR at the door is ALWAYS the
+    department's UPI — never a farmer's or deliverer's personal one. Single row
+    (pk=1), managed by controllers from the dashboard.
+    """
+
+    SINGLETON_PK = 1
+
+    vpa = models.CharField("UPI ID (VPA)", max_length=100, blank=True)
+    payee_name = models.CharField(max_length=100, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Department UPI"
+        verbose_name_plural = "Department UPI"
+
+    def save(self, *args, **kwargs):
+        self.pk = self.SINGLETON_PK  # enforce the single row
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls) -> "DepartmentUpi":
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_PK)
+        return obj
+
+    def __str__(self) -> str:
+        return self.vpa or "(UPI not set)"
