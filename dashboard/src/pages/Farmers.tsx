@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, apiList } from '../lib/api'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
@@ -12,7 +12,7 @@ export function Farmers() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['farmers'],
-    queryFn: () => api<Farmer[]>('/api/farmers/'),
+    queryFn: () => apiList<Farmer>('/api/farmers/'),
   })
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['farmers'] })

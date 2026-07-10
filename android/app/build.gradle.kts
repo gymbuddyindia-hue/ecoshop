@@ -109,6 +109,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.6.0")
     // QR generation for the department-UPI payment code shown at delivery.
     implementation("com.google.zxing:core:3.5.3")
+    // Keystore-backed encrypted SharedPreferences for the JWT tokens.
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Networking + JSON
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

@@ -163,6 +163,10 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": (
         "rest_framework.renderers.JSONRenderer",
     ),
+    # Bound every list response ({count, next, previous, results}) so growing
+    # tables (orders, ledger) can't be pulled in one unbounded query.
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.DefaultPagination",
+    "PAGE_SIZE": 100,
     # Only views that set a throttle_scope are limited (ScopedRateThrottle is a
     # no-op elsewhere). The login endpoint uses the "login" scope below to blunt
     # brute-force against phone + PIN. For multi-worker deploys, point Django's

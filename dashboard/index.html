@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Content Security Policy: scripts only from our own origin (no inline, no
+      eval), so an injected <script> cannot run or exfiltrate the JWT.
+      - style 'unsafe-inline': React style={} attributes need it.
+      - img http://127.0.0.1:8000 / localhost: listing photos from the dev
+        backend; https: covers the production backend/object-storage host.
+      - connect ws:/wss:: Vite HMR in dev.
+      Note: frame-ancestors cannot be set via <meta> — configure the
+      X-Frame-Options/frame-ancestors header on the production web server.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http://127.0.0.1:8000 http://localhost:8000; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>Eco-Shop · Makkaraparamba Agricultural Office</title>
   </head>
   <body>

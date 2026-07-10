@@ -95,6 +95,25 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return data as T
 }
 
+/** DRF paginated list envelope. */
+export interface Page<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+/**
+ * Fetch a paginated list endpoint and return its results. Standard list
+ * endpoints are paginated server-side (100/page, ?page_size= up to 500);
+ * dashboard tables comfortably fit in one page at panchayat scale.
+ */
+export async function apiList<T>(path: string): Promise<T[]> {
+  const sep = path.includes('?') ? '&' : '?'
+  const page = await api<Page<T>>(`${path}${sep}page_size=500`)
+  return page.results
+}
+
 export async function login(phone: string, password: string): Promise<void> {
   const res = await fetch('/api/auth/token/', {
     method: 'POST',

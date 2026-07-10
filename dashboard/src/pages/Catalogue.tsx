@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Section, Unit } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -13,9 +13,9 @@ export function Catalogue() {
   const [addingUnit, setAddingUnit] = useState(false)
   const [addingItem, setAddingItem] = useState(false)
 
-  const sections = useQuery({ queryKey: ['sections'], queryFn: () => api<Section[]>('/api/catalogue/sections/') })
-  const units = useQuery({ queryKey: ['units'], queryFn: () => api<Unit[]>('/api/catalogue/units/') })
-  const items = useQuery({ queryKey: ['items'], queryFn: () => api<CatalogueItem[]>('/api/catalogue/items/') })
+  const sections = useQuery({ queryKey: ['sections'], queryFn: () => apiList<Section>('/api/catalogue/sections/') })
+  const units = useQuery({ queryKey: ['units'], queryFn: () => apiList<Unit>('/api/catalogue/units/') })
+  const items = useQuery({ queryKey: ['items'], queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/') })
 
   const deleteUnit = useMutation({
     mutationFn: (u: Unit) => api(`/api/catalogue/units/${u.id}/`, { method: 'DELETE' }),

@@ -122,7 +122,7 @@ class ListingVisibilityTests(ListingFixtureMixin, APITestCase):
         live = self.make_listing(status_=ListingStatus.LIVE)
         self.client.force_authenticate(self.customer)
         resp = self.client.get(reverse("listings:listing-list"))
-        ids = [r["id"] for r in resp.data]
+        ids = [r["id"] for r in resp.data["results"]]
         self.assertEqual(ids, [live.id])
 
     def test_farmer_sees_own_pending(self):
@@ -130,7 +130,7 @@ class ListingVisibilityTests(ListingFixtureMixin, APITestCase):
         self.make_listing(seller=self.other_farmer, status_=ListingStatus.PENDING)
         self.client.force_authenticate(self.farmer)
         resp = self.client.get(reverse("listings:listing-list"))
-        ids = {r["id"] for r in resp.data}
+        ids = {r["id"] for r in resp.data["results"]}
         self.assertIn(mine.id, ids)
         self.assertEqual(len(ids), 1)
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, apiList } from '../lib/api'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
@@ -16,7 +16,7 @@ export function Customers() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['customers', search],
     queryFn: () =>
-      api<Customer[]>(`/api/customers/${search ? `?q=${encodeURIComponent(search)}` : ''}`),
+      apiList<Customer>(`/api/customers/${search ? `?q=${encodeURIComponent(search)}` : ''}`),
   })
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['customers'] })

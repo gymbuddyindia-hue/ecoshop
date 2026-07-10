@@ -212,13 +212,13 @@ class OrderVisibilityTests(OrderFixtureMixin, APITestCase):
         self._place_order()
         self.client.force_authenticate(self.other_customer)
         resp = self.client.get(reverse("orders:order-list"))
-        self.assertEqual(len(resp.data), 0)
+        self.assertEqual(len(resp.data["results"]), 0)
 
     def test_controller_sees_all_orders(self):
         self._place_order()
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("orders:order-list"))
-        self.assertEqual(len(resp.data), 1)
+        self.assertEqual(len(resp.data["results"]), 1)
 
 
 class FulfilmentTests(OrderFixtureMixin, APITestCase):
@@ -234,8 +234,8 @@ class FulfilmentTests(OrderFixtureMixin, APITestCase):
     def test_farmer_sees_own_fulfilment_with_customer_details(self):
         self.client.force_authenticate(self.farmer_a)
         resp = self.client.get(reverse("orders:fulfilment-list"))
-        self.assertEqual(len(resp.data), 1)
-        row = resp.data[0]
+        self.assertEqual(len(resp.data["results"]), 1)
+        row = resp.data["results"][0]
         self.assertEqual(row["customer_name"], "Asha")
         self.assertEqual(row["customer_phone"], "9000000004")
         self.assertIn("delivery_address", row)
@@ -280,7 +280,7 @@ class FulfilmentTests(OrderFixtureMixin, APITestCase):
     def test_customer_cannot_list_fulfilments(self):
         self.client.force_authenticate(self.customer)
         resp = self.client.get(reverse("orders:fulfilment-list"))
-        self.assertEqual(len(resp.data), 0)
+        self.assertEqual(len(resp.data["results"]), 0)
 
 
 class ServiceabilityTests(OrderFixtureMixin, APITestCase):
@@ -299,7 +299,7 @@ class ServiceabilityTests(OrderFixtureMixin, APITestCase):
         self.client.force_authenticate(self.customer)
         resp = self.client.get(reverse("orders:serviceablearea-list"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertTrue(any(a["pincode"] == "676301" for a in resp.data))
+        self.assertTrue(any(a["pincode"] == "676301" for a in resp.data["results"]))
 
     def test_customer_cannot_add_area(self):
         self.client.force_authenticate(self.customer)

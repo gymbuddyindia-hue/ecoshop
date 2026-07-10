@@ -28,7 +28,7 @@ class CustomerViewModel : ViewModel() {
     fun loadSections() {
         viewModelScope.launch {
             try {
-                _sections.value = Network.api.sections()
+                _sections.value = Network.api.sections().results
             } catch (e: Exception) {
                 // Leave empty; the screen shows a retry-friendly empty state.
             }
@@ -36,7 +36,7 @@ class CustomerViewModel : ViewModel() {
     }
 
     suspend fun listingsInSection(slug: String): Result<List<Listing>> = try {
-        Result.success(Network.api.listings(slug))
+        Result.success(Network.api.listings(slug).results)
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -80,7 +80,7 @@ class CustomerViewModel : ViewModel() {
     fun loadAddresses() {
         viewModelScope.launch {
             try {
-                _addresses.value = Network.api.addresses()
+                _addresses.value = Network.api.addresses().results
             } catch (e: Exception) {
                 // no-op
             }
@@ -103,7 +103,7 @@ class CustomerViewModel : ViewModel() {
     fun loadServiceableAreas() {
         viewModelScope.launch {
             try {
-                _areas.value = Network.api.serviceableAreas().filter { it.is_active }
+                _areas.value = Network.api.serviceableAreas().results.filter { it.is_active }
             } catch (e: Exception) {
                 // no-op; checkout still enforces serviceability server-side.
             }
@@ -127,7 +127,7 @@ class CustomerViewModel : ViewModel() {
     fun loadOrders() {
         viewModelScope.launch {
             try {
-                _orders.value = Network.api.orders()
+                _orders.value = Network.api.orders().results
             } catch (e: Exception) {
                 // no-op
             }

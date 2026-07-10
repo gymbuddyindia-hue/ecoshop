@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError, tokenStore } from '../lib/api'
+import { api, ApiError, apiList, tokenStore } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
 import type { CommissionRatio, LedgerReport, PayoutRow, Section } from '../lib/types'
@@ -51,7 +51,7 @@ export function Reports() {
 
   const sections = useQuery({
     queryKey: ['sections'],
-    queryFn: () => api<Section[]>('/api/catalogue/sections/'),
+    queryFn: () => apiList<Section>('/api/catalogue/sections/'),
   })
   const ratio = useQuery({
     queryKey: ['ratio-current'],

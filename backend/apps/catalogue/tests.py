@@ -41,7 +41,7 @@ class SectionReadTests(CatalogueFixtureMixin, APITestCase):
         self.client.force_authenticate(self.customer)
         resp = self.client.get(reverse("catalogue:section-list"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.data), 4)
+        self.assertEqual(len(resp.data["results"]), 4)
 
     def test_sections_are_read_only(self):
         self.client.force_authenticate(self.primary)
@@ -128,7 +128,7 @@ class CatalogueItemPermissionTests(CatalogueFixtureMixin, APITestCase):
         self.client.force_authenticate(self.farmer)
         read = self.client.get(reverse("catalogue:catalogueitem-list"))
         self.assertEqual(read.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(read.data), 1)
+        self.assertEqual(len(read.data["results"]), 1)
 
         write = self.client.post(reverse("catalogue:catalogueitem-list"), self._payload())
         self.assertEqual(write.status_code, status.HTTP_403_FORBIDDEN)

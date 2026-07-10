@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, apiList } from '../lib/api'
 import type { ServiceableArea } from '../lib/types'
 import './table-page.css'
 
@@ -12,7 +12,7 @@ export function DeliveryAreas() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['serviceable-areas'],
-    queryFn: () => api<ServiceableArea[]>('/api/orders/serviceable-areas/'),
+    queryFn: () => apiList<ServiceableArea>('/api/orders/serviceable-areas/'),
   })
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['serviceable-areas'] })

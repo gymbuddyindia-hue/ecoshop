@@ -2,6 +2,15 @@ package com.ecoshop.farmer.data
 
 import kotlinx.serialization.Serializable
 
+/** DRF paginated list envelope: {count, next, previous, results}. */
+@Serializable
+data class Page<T>(
+    val count: Int = 0,
+    val next: String? = null,
+    val previous: String? = null,
+    val results: List<T> = emptyList(),
+)
+
 @Serializable
 data class LoginRequest(val phone: String, val password: String)
 

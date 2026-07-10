@@ -113,7 +113,7 @@ class AppViewModel : ViewModel() {
                 // farmer's own — so a farmer never tries to manage someone
                 // else's listing (which the server rightly forbids).
                 val myId = currentUserId()
-                val mine = Network.api.listings().filter { myId == null || it.seller == myId }
+                val mine = Network.api.listings().results.filter { myId == null || it.seller == myId }
                 _listings.value = ListingsState(items = mine)
             } catch (e: Exception) {
                 _listings.value = ListingsState(error = e.userMessage())
@@ -123,8 +123,8 @@ class AppViewModel : ViewModel() {
 
     /** Catalogue items a farmer is allowed to list (excludes department-only sections). */
     suspend fun loadFarmerItems(): Result<List<CatalogueItem>> = try {
-        val allowed = Network.api.sections().filter { it.farmer_allowed }.map { it.id }.toSet()
-        Result.success(Network.api.items().filter { it.section in allowed })
+        val allowed = Network.api.sections().results.filter { it.farmer_allowed }.map { it.id }.toSet()
+        Result.success(Network.api.items().results.filter { it.section in allowed })
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -169,7 +169,7 @@ class AppViewModel : ViewModel() {
         viewModelScope.launch {
             _orders.value = _orders.value.copy(loading = true, error = null)
             try {
-                _orders.value = OrdersState(items = Network.api.fulfilments())
+                _orders.value = OrdersState(items = Network.api.fulfilments().results)
             } catch (e: Exception) {
                 _orders.value = OrdersState(error = e.userMessage())
             }

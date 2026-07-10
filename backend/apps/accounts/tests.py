@@ -108,8 +108,8 @@ class FarmerManagementTests(APITestCase):
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("farmer-list"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.data), 1)
-        self.assertEqual(resp.data[0]["phone"], "9876500003")
+        self.assertEqual(len(resp.data["results"]), 1)
+        self.assertEqual(resp.data["results"][0]["phone"], "9876500003")
 
     def test_deactivate_farmer(self):
         farmer = User.objects.create_user(phone="9876500004", role=Role.FARMER, password="pw1234")
@@ -154,8 +154,8 @@ class CustomerManagementTests(APITestCase):
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("customer-list"), {"q": "9876500010"})
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.data), 1)
-        self.assertEqual(resp.data[0]["phone"], "9876500010")
+        self.assertEqual(len(resp.data["results"]), 1)
+        self.assertEqual(resp.data["results"][0]["phone"], "9876500010")
 
     def test_controller_can_reset_customer_password(self):
         self.client.force_authenticate(self.primary)

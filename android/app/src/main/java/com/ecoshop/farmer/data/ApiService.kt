@@ -20,14 +20,18 @@ interface ApiService {
     @GET("api/auth/me/")
     suspend fun me(): User
 
+    // List endpoints are paginated ({count, next, previous, results}). The
+    // page size (default 100, max 500) comfortably covers a panchayat-scale
+    // catalogue; raise per-call with ?page_size= if a screen ever needs more.
+
     @GET("api/catalogue/items/")
-    suspend fun items(): List<CatalogueItem>
+    suspend fun items(): Page<CatalogueItem>
 
     @GET("api/catalogue/sections/")
-    suspend fun sections(): List<Section>
+    suspend fun sections(): Page<Section>
 
     @GET("api/listings/")
-    suspend fun listings(@Query("section") section: String? = null): List<Listing>
+    suspend fun listings(@Query("section") section: String? = null): Page<Listing>
 
     @POST("api/listings/")
     suspend fun createListing(@Body body: NewListing): Listing
@@ -36,7 +40,7 @@ interface ApiService {
     suspend fun signup(@Body body: SignupRequest): User
 
     @GET("api/orders/addresses/")
-    suspend fun addresses(): List<Address>
+    suspend fun addresses(): Page<Address>
 
     @POST("api/orders/addresses/")
     suspend fun createAddress(@Body body: NewAddress): Address
@@ -45,10 +49,10 @@ interface ApiService {
     suspend fun checkout(@Body body: CheckoutRequest): CustomerOrder
 
     @GET("api/orders/")
-    suspend fun orders(): List<CustomerOrder>
+    suspend fun orders(): Page<CustomerOrder>
 
     @GET("api/orders/serviceable-areas/")
-    suspend fun serviceableAreas(): List<ServiceableArea>
+    suspend fun serviceableAreas(): Page<ServiceableArea>
 
     @GET("api/listings/price-hint/")
     suspend fun priceHint(@Query("catalogue_item") itemId: Int): PriceHint
@@ -58,7 +62,7 @@ interface ApiService {
     suspend fun addPhoto(@Path("id") id: Int, @Part image: MultipartBody.Part): ListingPhoto
 
     @GET("api/orders/fulfilments/")
-    suspend fun fulfilments(): List<Fulfilment>
+    suspend fun fulfilments(): Page<Fulfilment>
 
     @GET("api/orders/department-upi/")
     suspend fun departmentUpi(): DepartmentUpi

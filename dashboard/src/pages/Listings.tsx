@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Listing, ListingStatus } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -33,7 +33,7 @@ export function Listings() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings'],
-    queryFn: () => api<Listing[]>('/api/listings/'),
+    queryFn: () => apiList<Listing>('/api/listings/'),
   })
 
   const rows = useMemo(() => {
@@ -168,7 +168,7 @@ export function Listings() {
 function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { data: items } = useQuery({
     queryKey: ['items'],
-    queryFn: () => api<CatalogueItem[]>('/api/catalogue/items/'),
+    queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/'),
   })
   const [itemId, setItemId] = useState<number | ''>('')
   const [price, setPrice] = useState('')
