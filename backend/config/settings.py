@@ -104,7 +104,9 @@ SERVE_DASHBOARD = (DASHBOARD_DIST / "index.html").exists()
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [DASHBOARD_DIST] if SERVE_DASHBOARD else [],
+        # backend/templates holds standalone pages (e.g. the privacy policy).
+        # The dashboard build dir is added so its index.html is served at /.
+        "DIRS": [BASE_DIR / "templates"] + ([DASHBOARD_DIST] if SERVE_DASHBOARD else []),
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

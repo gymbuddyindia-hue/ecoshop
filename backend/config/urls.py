@@ -34,6 +34,9 @@ urlpatterns = [
     path("api/listings/", include("apps.listings.urls")),
     path("api/orders/", include("apps.orders.urls")),
     path("api/ledger/", include("apps.ledger.urls")),
+    # Public privacy policy (required for the Play Store listing). Same-origin,
+    # so the URL is https://<your-domain>/privacy/.
+    path("privacy/", TemplateView.as_view(template_name="privacy.html"), name="privacy"),
 ]
 
 if settings.DEBUG:
@@ -45,7 +48,7 @@ if settings.SERVE_DASHBOARD:
     urlpatterns += [
         path("", TemplateView.as_view(template_name="index.html"), name="dashboard"),
         re_path(
-            r"^(?!api/|admin/|static/|media/).*$",
+            r"^(?!api/|admin/|static/|media/|privacy/).*$",
             TemplateView.as_view(template_name="index.html"),
         ),
     ]
