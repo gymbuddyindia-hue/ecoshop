@@ -8,8 +8,8 @@ the REST API land in later phases.
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
-from django.views.generic import RedirectView
+from django.urls import include, path, re_path
+from django.views.generic import RedirectView, TemplateView
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -24,8 +24,6 @@ router.register("farmers", FarmerViewSet, basename="farmer")
 router.register("customers", CustomerViewSet, basename="customer")
 
 urlpatterns = [
-    # Friendly landing: send the bare host to the admin console.
-    path("", RedirectView.as_view(url="/admin/", permanent=False)),
     path("admin/", admin.site.urls),
     # Mobile number + password login for everyone (§2, revised: no OTP).
     path("api/auth/token/", ThrottledTokenObtainPairView.as_view(), name="token_obtain_pair"),
@@ -40,3 +38,17 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+if settings.SERVE_DASHBOARD:
+    # Same-origin SPA: index.html at / and for every client-side route
+    # (/listings, /reports, ...). API/admin/static/media keep their prefixes.
+    urlpatterns += [
+        path("", TemplateView.as_view(template_name="index.html"), name="dashboard"),
+        re_path(
+            r"^(?!api/|admin/|static/|media/).*$",
+            TemplateView.as_view(template_name="index.html"),
+        ),
+    ]
+else:
+    # No dashboard build present (typical dev): land on the admin console.
+    urlpatterns.append(path("", RedirectView.as_view(url="/admin/", permanent=False)))

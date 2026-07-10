@@ -86,10 +86,19 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+# --- Dashboard (same-origin SPA) --------------------------------------------
+# When the React dashboard has been built (`npm run build` in dashboard/),
+# Django serves it: index.html at / (and for client-side routes), the hashed
+# Vite bundle from /static/ (the build uses base '/static/'). One host, one
+# domain, no CORS. Without a build (typical dev), / redirects to /admin/ as
+# before and the dashboard runs on the Vite dev server.
+DASHBOARD_DIST = BASE_DIR.parent / "dashboard" / "dist"
+SERVE_DASHBOARD = (DASHBOARD_DIST / "index.html").exists()
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [DASHBOARD_DIST] if SERVE_DASHBOARD else [],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -220,6 +229,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# The dashboard build ships its assets through Django's static pipeline
+# (collectstatic in prod; served directly from the dist dir in DEBUG).
+STATICFILES_DIRS = [DASHBOARD_DIST] if SERVE_DASHBOARD else []
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
