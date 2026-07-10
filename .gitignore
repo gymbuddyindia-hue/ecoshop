@@ -13,6 +13,9 @@ db.sqlite3
 .env
 .env.*
 !.env.example
+# Local notes holding passwords/keys — never commit.
+/CRITICAL INFO.txt
+CRITICAL INFO.txt
 
 # --- Node / React (dashboard) ---
 node_modules/
