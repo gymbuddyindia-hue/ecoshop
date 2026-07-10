@@ -11,6 +11,8 @@ from __future__ import annotations
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 from apps.catalogue.models import CatalogueItem, Unit
 
@@ -106,3 +108,12 @@ class ListingPhoto(models.Model):
 
     def __str__(self) -> str:
         return f"Photo {self.order_index} of listing {self.listing_id}"
+
+
+@receiver(post_delete, sender=ListingPhoto)
+def _delete_photo_file(sender, instance, **kwargs):
+    """Remove the underlying file when a photo row is deleted (e.g. a controller
+    rejecting a pending photo). Django doesn't do this automatically, and left
+    alone it would orphan bytes — which matters most for database file storage."""
+    if instance.image:
+        instance.image.delete(save=False)

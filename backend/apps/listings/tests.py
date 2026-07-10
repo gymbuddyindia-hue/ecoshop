@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from decimal import Decimal
 from io import BytesIO
+from urllib.parse import urlparse
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+DB_STORAGES = {
+    "default": {"BACKEND": "apps.filestore.storage.DatabaseStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 from apps.accounts.models import Role, User
 from apps.catalogue.models import CatalogueItem, Section, Unit
@@ -409,3 +416,52 @@ class ListingPhotoTests(ListingFixtureMixin, APITestCase):
         self.client.force_authenticate(self.farmer)
         resp = self.client.get(reverse("listings:listing-pending-photos"))
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+@override_settings(STORAGES=DB_STORAGES)
+class DatabasePhotoStorageTests(ListingFixtureMixin, APITestCase):
+    """With USE_DB_FILE_STORAGE on, an uploaded photo is stored as a DB row and
+    served back by the public /files/ endpoint — no object storage needed."""
+
+    def test_photo_stored_in_db_and_served(self):
+        from apps.filestore.models import StoredFile
+
+        listing = self.make_listing()
+        self.client.force_authenticate(self.farmer)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+        # The bytes live in the database, and the URL points at /files/.
+        self.assertEqual(StoredFile.objects.count(), 1)
+        url = resp.data["image"]
+        self.assertIn("/files/", url)
+
+        # The public files endpoint serves the image bytes.
+        served = self.client.get(urlparse(url).path)
+        self.assertEqual(served.status_code, status.HTTP_200_OK)
+        self.assertTrue(served["Content-Type"].startswith("image/"))
+        self.assertEqual(served.content, StoredFile.objects.get().content)
+
+    def test_rejecting_photo_cleans_up_stored_bytes(self):
+        from apps.filestore.models import StoredFile
+
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        self.client.force_authenticate(self.farmer)
+        self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertEqual(StoredFile.objects.count(), 1)
+        photo = listing.photos.get()
+
+        self.client.force_authenticate(self.secondary)
+        self.client.post(
+            reverse("listings:listing-reject-photo", args=[listing.id, photo.id])
+        )
+        self.assertEqual(listing.photos.count(), 0)
+        self.assertEqual(StoredFile.objects.count(), 0)  # no orphaned bytes

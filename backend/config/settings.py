@@ -68,6 +68,7 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "apps.accounts",
     "apps.catalogue",
+    "apps.filestore",
     "apps.listings",
     "apps.orders",
     "apps.ledger",
@@ -245,11 +246,15 @@ STATICFILES_DIRS = [DASHBOARD_DIST] if SERVE_DASHBOARD else []
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Uploaded media (listing photos) go to S3-compatible object storage whenever
-# STORAGE_BUCKET is set (S3 / Cloudflare R2 / Supabase — anything speaking the
-# S3 API). Locally it stays on disk. Object storage matters in production:
-# most hosts have ephemeral disks, so local files vanish on every redeploy.
+# Where uploaded media (listing photos) live, in priority order:
+#   1. STORAGE_BUCKET set        -> S3-compatible object storage (S3/R2/...).
+#   2. USE_DB_FILE_STORAGE=True   -> stored as rows in the database. Survives
+#      redeploys/restarts with no external service or card — good for small
+#      scale (a panchayat marketplace) on hosts with ephemeral disks.
+#   3. otherwise                 -> local filesystem (fine for local dev only;
+#      lost on redeploy in production).
 STORAGE_BUCKET = os.getenv("STORAGE_BUCKET", "")
+USE_DB_FILE_STORAGE = env_bool("USE_DB_FILE_STORAGE", False)
 
 if STORAGE_BUCKET:
     _media_storage = {
@@ -268,6 +273,8 @@ if STORAGE_BUCKET:
             "file_overwrite": False,
         },
     }
+elif USE_DB_FILE_STORAGE:
+    _media_storage = {"BACKEND": "apps.filestore.storage.DatabaseStorage"}
 else:
     _media_storage = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
 
