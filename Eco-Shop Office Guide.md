@@ -1,0 +1,78 @@
+# Eco-Shop: Office Guide
+
+**Makkaraparamba Agricultural Office, Department of Agriculture**
+
+Welcome to Eco-Shop, your online marketplace where local farmers sell produce to customers, and your office manages the listings, prices, deliveries and money. This short guide shows the office staff everything they need to run it. No technical skill is required.
+
+---
+
+## 1. What you have
+
+- **The dashboard** (your control panel), which you open in a web browser on any computer.
+- **The app**, which farmers and customers install on their Android phones from the Play Store.
+
+Everything you and the farmers do is saved on a central server, so all staff always see the same up-to-date information, and nothing is lost if a phone is changed.
+
+---
+
+## 2. Signing in to the dashboard
+
+1. On a computer, open a web browser (Chrome, Edge, etc.).
+2. Go to your dashboard web address:
+   **`https://ecoshop-jxk1.onrender.com`**
+3. Enter your **mobile number** and **password** and click Sign in.
+
+If the page takes up to a minute to open the first time each day, that is normal (the server wakes up).
+
+Keep your password private. If a staff member forgets it, another controller can reset it from the Farmers or Customers page.
+
+---
+
+## 3. What you do in the dashboard
+
+### Approve produce and set prices
+When a farmer lists an item, it appears under **Listings** as "Pending". Open it, set the final selling price, and approve it. It then becomes visible to customers. You can also reject an item, or pull an item from sale with a reason.
+
+### Check photos
+Under **Photo checks**, you see photos farmers add to items that are already live. Approve a photo to show it to customers, or reject it. This keeps the produce photos trustworthy.
+
+### Manage farmers
+Under **Farmers**, add a new farmer account (their mobile number and a password), or deactivate one. Farmers cannot register themselves, so you control who can sell. Customers register themselves from the app.
+
+### Help with forgotten passwords
+Under **Farmers** or **Customers**, find the person and reset their password for them.
+
+### Set your delivery areas
+Under **Delivery areas**, list the pincodes you deliver to. Customers outside these areas cannot place an order.
+
+### Set the department UPI
+Under **Reports**, set the office UPI ID. This is the QR code customers scan when they choose to pay by UPI at delivery.
+
+### Confirm payments and see the money
+Under **Reports** you can see every sale, how much is the department's share and how much is each farmer's share, and a **payout sheet** listing exactly what to pay each farmer. When cash or UPI is collected, mark it as confirmed so it is recorded. You can also export everything to a spreadsheet.
+
+---
+
+## 4. How the money works
+
+**All customer money comes to the department first**, whether the customer pays cash or UPI at delivery. The office then pays each farmer their share (the farmer keeps most of it; a small share stays with the department). The dashboard's payout sheet tells you exactly what to pay each farmer, so nothing is guesswork.
+
+---
+
+## 5. What farmers and customers do on the app
+
+- **Farmers:** list their produce, add photos, see the orders assigned to them, show the department's UPI QR code to customers who pay by UPI at delivery, and mark deliveries as done.
+- **Customers:** browse produce, save their delivery address, and place orders. They pay by **cash on delivery** or **UPI at delivery**. (Online prepayment will be added later.)
+
+---
+
+## 6. Getting help
+
+For any problem with the app, the dashboard, or the website, contact GymBuddy India:
+**gymbuddyindia@gmail.com**
+
+Please do not share your dashboard password or any account details with anyone outside your office.
+
+---
+
+*Prepared by GymBuddy India. Copyright 2026 GymBuddy India. All rights reserved. Eco-Shop is provided for the Makkaraparamba Agricultural Office, Department of Agriculture.*
