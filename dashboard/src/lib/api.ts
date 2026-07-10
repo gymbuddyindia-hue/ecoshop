@@ -55,8 +55,10 @@ async function refreshAccess(): Promise<boolean> {
     body: JSON.stringify({ refresh }),
   })
   if (!res.ok) return false
-  const data = (await res.json()) as { access: string }
-  tokenStore.set(data.access)
+  // Refresh tokens rotate server-side: each refresh returns a NEW refresh
+  // token and blacklists the old one, so we must store the replacement.
+  const data = (await res.json()) as { access: string; refresh?: string }
+  tokenStore.set(data.access, data.refresh)
   return true
 }
 

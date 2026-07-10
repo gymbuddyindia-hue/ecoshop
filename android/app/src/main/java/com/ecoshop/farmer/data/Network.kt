@@ -74,7 +74,9 @@ object Network {
         val refresh = tokenStore.refresh ?: return null
         return try {
             val result = runBlocking { refreshApi.refresh(RefreshRequest(refresh)) }
-            tokenStore.access = result.access
+            // Rotation: store the new refresh token too — the old one is now
+            // blacklisted server-side and would fail on the next refresh.
+            tokenStore.save(result.access, result.refresh)
             result.access
         } catch (e: Exception) {
             tokenStore.clear()

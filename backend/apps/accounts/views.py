@@ -102,6 +102,10 @@ class CustomerSignupView(generics.CreateAPIView):
 
     serializer_class = CustomerSignupSerializer
     permission_classes = [permissions.AllowAny]
+    # Anonymous account creation is throttled (default 5/hour per client) so a
+    # bot can't spam accounts that place fake COD orders.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signup"
 
     def create(self, request, *args, **kwargs):
         try:

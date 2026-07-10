@@ -35,6 +35,7 @@ class NormalizePhoneTests(APITestCase):
 
 class CustomerSignupTests(APITestCase):
     def setUp(self):
+        cache.clear()  # signup is throttled; don't inherit counters from other tests
         self.url = reverse("accounts:signup")
 
     def test_signup_succeeds(self):
@@ -210,6 +211,9 @@ class LoginAndMeTests(APITestCase):
 class SignupHardeningTests(APITestCase):
     """Server-side validation/sanitisation on the public signup endpoint."""
 
+    def setUp(self):
+        cache.clear()  # signup is throttled; start each test with clean counters
+
     def test_name_is_sanitized(self):
         resp = self.client.post(
             reverse("accounts:signup"),
@@ -240,6 +244,55 @@ class SignupHardeningTests(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertLessEqual(len(User.objects.get(phone="9876500003").name), 100)
+
+
+class SignupThrottleTests(APITestCase):
+    """Anonymous account creation is limited (default 5/hour per client)."""
+
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_sixth_signup_within_the_hour_is_throttled(self):
+        url = reverse("accounts:signup")
+        statuses = [
+            self.client.post(
+                url, {"phone": f"98765000{i:02d}", "password": "pass12"}
+            ).status_code
+            for i in range(6)
+        ]
+        self.assertTrue(all(s == status.HTTP_201_CREATED for s in statuses[:5]))
+        self.assertEqual(statuses[5], status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class RefreshRotationTests(APITestCase):
+    """Refresh tokens are single-use: each refresh returns a new one and
+    blacklists the old, so a stolen refresh token can't be replayed."""
+
+    def setUp(self):
+        cache.clear()
+        User.objects.create_customer(phone="9876543212", password="pass12")
+
+    def test_old_refresh_token_is_blacklisted_after_use(self):
+        login = self.client.post(
+            reverse("token_obtain_pair"), {"phone": "9876543212", "password": "pass12"}
+        )
+        old_refresh = login.data["refresh"]
+
+        first = self.client.post(reverse("token_refresh"), {"refresh": old_refresh})
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertIn("refresh", first.data)  # rotated replacement is returned
+
+        replay = self.client.post(reverse("token_refresh"), {"refresh": old_refresh})
+        self.assertEqual(replay.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # The rotated token still works.
+        second = self.client.post(
+            reverse("token_refresh"), {"refresh": first.data["refresh"]}
+        )
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
 
 
 class LoginLockoutTests(APITestCase):

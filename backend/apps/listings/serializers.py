@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from rest_framework import serializers
 
 from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
@@ -12,6 +13,16 @@ class ListingPhotoSerializer(serializers.ModelSerializer):
         model = ListingPhoto
         fields = ["id", "image", "order_index", "is_approved"]
         read_only_fields = ["id", "is_approved"]
+
+    def validate_image(self, image):
+        # Cap the upload size so a hostile client can't fill the disk / run up
+        # object-storage costs with oversized files.
+        limit = settings.MAX_LISTING_PHOTO_BYTES
+        if image.size > limit:
+            raise serializers.ValidationError(
+                f"Photo is too large. Please keep it under {limit // (1024 * 1024)} MB."
+            )
+        return image
 
 
 class PendingPhotoSerializer(serializers.ModelSerializer):

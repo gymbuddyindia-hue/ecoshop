@@ -11,8 +11,10 @@ data class TokenResponse(val access: String, val refresh: String? = null)
 @Serializable
 data class RefreshRequest(val refresh: String)
 
+// The server rotates refresh tokens: each refresh returns a NEW refresh token
+// and blacklists the old one, so the client must persist the replacement.
 @Serializable
-data class RefreshResponse(val access: String)
+data class RefreshResponse(val access: String, val refresh: String? = null)
 
 @Serializable
 data class User(

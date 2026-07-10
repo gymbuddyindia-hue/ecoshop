@@ -325,6 +325,19 @@ class ListingPhotoTests(ListingFixtureMixin, APITestCase):
         resp = self.client.post(url, {"image": make_image("p6.png")}, format="multipart")
         self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
 
+    def test_oversized_photo_rejected(self):
+        listing = self.make_listing()
+        self.client.force_authenticate(self.farmer)
+        # Cap far below any real image so a normal test PNG trips it.
+        with self.settings(MAX_LISTING_PHOTO_BYTES=10):
+            resp = self.client.post(
+                reverse("listings:listing-add-photo", args=[listing.id]),
+                {"image": make_image()},
+                format="multipart",
+            )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(listing.photos.count(), 0)
+
     def test_photo_on_pending_listing_is_approved(self):
         """A photo on a not-yet-live listing is reviewed with the listing, so it
         starts approved."""

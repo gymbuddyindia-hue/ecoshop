@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.models import Role, User
@@ -31,6 +32,13 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        # Demo data includes controller accounts with a KNOWN password — running
+        # this against a production database would install known admin logins.
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_demo is for development only (it creates accounts with a "
+                "publicly known password). Refusing to run with DJANGO_DEBUG=False."
+            )
         primary = self._user("9000000001", Role.PRIMARY_CONTROLLER, "Primary Officer", staff=True)
         secondary = self._user("9000000002", Role.SECONDARY_CONTROLLER, "Secretary", staff=True)
         ravi = self._user("9000000010", Role.FARMER, "Ravi Kumar")

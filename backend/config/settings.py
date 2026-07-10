@@ -53,6 +53,9 @@ DJANGO_APPS = [
 
 THIRD_PARTY_APPS = [
     "rest_framework",
+    # Refresh-token rotation + blacklist: a stolen refresh token becomes
+    # single-use, and rotated-out tokens are revoked immediately.
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
 ]
 
@@ -113,6 +116,22 @@ DATABASES = {
 }
 
 
+# --- Cache -------------------------------------------------------------------
+# Throttle and lockout counters live here. The in-memory default is fine for a
+# single worker; set REDIS_URL in production so counters are shared across
+# workers (otherwise each worker keeps its own counts and limits multiply).
+
+REDIS_URL = os.getenv("REDIS_URL", "")
+
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+
+
 # --- Authentication --------------------------------------------------------
 
 AUTH_USER_MODEL = "accounts.User"
@@ -153,7 +172,21 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_THROTTLE_RATES": {
         "login": os.getenv("DJANGO_LOGIN_THROTTLE", "10/min"),
+        "signup": os.getenv("DJANGO_SIGNUP_THROTTLE", "5/hour"),
     },
+    # How many trusted reverse proxies sit in front (prod: usually 1). Without
+    # this, DRF trusts the whole X-Forwarded-For header and an attacker can
+    # rotate spoofed IPs to dodge throttling. 0 = ignore XFF entirely.
+    "NUM_PROXIES": int(os.getenv("DJANGO_NUM_PROXIES", "0")),
+}
+
+# --- JWT ---------------------------------------------------------------------
+# Access tokens stay short-lived (5 min default). Refresh tokens rotate on every
+# use and the old one is blacklisted, so a stolen refresh token is single-use at
+# worst and can be revoked instantly by deactivating the user.
+SIMPLE_JWT = {
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 # In development, also expose DRF's clickable browsable API for manual testing.
@@ -260,3 +293,7 @@ DEFAULT_FARMER_PCT = 90
 # prepaid orders while this is False. Flip via env once Razorpay is live; the
 # COD modes (cash / UPI at delivery) are unaffected.
 PREPAID_ENABLED = env_bool("PREPAID_ENABLED", False)
+
+# Largest accepted listing photo (bytes). Guards disk / object-storage costs
+# against oversized uploads; phone camera JPEGs sit comfortably under this.
+MAX_LISTING_PHOTO_BYTES = int(os.getenv("MAX_LISTING_PHOTO_BYTES", str(5 * 1024 * 1024)))
