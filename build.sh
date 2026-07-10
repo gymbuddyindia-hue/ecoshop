@@ -14,3 +14,7 @@ cd backend
 pip install -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate --no-input
+
+# 3. First deploy only: create the initial controller if the
+#    BOOTSTRAP_CONTROLLER_* env vars are set (idempotent no-op otherwise).
+python manage.py bootstrap_controller
