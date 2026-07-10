@@ -39,6 +39,12 @@ DEBUG = env_bool("DJANGO_DEBUG", True)
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
+# Some PaaS hosts (e.g. Render) inject the app's public hostname at runtime.
+# Trust it automatically so a first deploy works without hand-setting the host.
+_PAAS_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if _PAAS_HOST and _PAAS_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_PAAS_HOST)
+
 
 # --- Applications ----------------------------------------------------------
 
@@ -299,6 +305,8 @@ if not DEBUG:
     # Trusted origins for CSRF on the dashboard (scheme + host), e.g.
     # https://dashboard.example.org — comma-separated in the env.
     CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+    if _PAAS_HOST:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_PAAS_HOST}")
 
 
 # --- Domain settings -------------------------------------------------------

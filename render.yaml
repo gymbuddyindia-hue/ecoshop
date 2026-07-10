@@ -1,0 +1,45 @@
+# Render Blueprint: one web service (Django serving the API + the built
+# dashboard same-origin) plus a managed Postgres database. Deploy by pointing
+# Render at this repo (New + > Blueprint). Gives a free
+# https://<name>.onrender.com URL — your launch domain until you attach a
+# custom one.
+#
+# Photos need object storage (Render disks are ephemeral): set the STORAGE_*
+# vars below to an S3-compatible bucket (Cloudflare R2 free tier works).
+services:
+  - type: web
+    name: ecoshop
+    runtime: python
+    plan: free
+    buildCommand: "./build.sh"
+    startCommand: "cd backend && gunicorn config.wsgi --workers 2 --bind 0.0.0.0:$PORT"
+    healthCheckPath: /admin/login/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true          # Render generates a strong secret
+      - key: DJANGO_NUM_PROXIES
+        value: "1"                   # Render terminates TLS in front of us
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ecoshop-db
+          property: connectionString
+      # --- Fill these in the Render dashboard (object storage for photos) ---
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: STORAGE_ACCESS_KEY
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false
+      - key: STORAGE_ENDPOINT
+        sync: false
+      # --- Optional: shared cache if you scale past one instance ---
+      - key: REDIS_URL
+        sync: false
+
+databases:
+  - name: ecoshop-db
+    plan: free
