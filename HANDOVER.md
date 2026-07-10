@@ -1,171 +1,202 @@
-# Eco-Shop — Handover & Operations Guide
+# Eco-Shop: Handover and Go-Live Guide
 
 **For:** Makkaraparamba Agricultural Office, Department of Agriculture
 **Prepared by:** GymBuddy India
-**App:** Eco-Shop — a role-gated agricultural marketplace (farmers list produce, customers buy, the office controls everything and handles the money).
+**About:** Eco-Shop is a mobile marketplace where local farmers list produce, customers buy it, and the office controls listings, deliveries and money.
+
+This guide contains everything the department needs to take Eco-Shop live and run it.
 
 ---
 
-## 0. How it works (please read first)
+## 1. How Eco-Shop works (please read first)
 
-Eco-Shop has **three parts that all talk to one central server**:
+Eco-Shop has three parts that all connect to one central server:
 
-1. **The Android app** — used by *customers* (to shop) and *farmers* (to list produce and deliver). One app; it shows the right screens based on who logs in.
-2. **The web dashboard** — used by *you* (the controllers/office) from any computer browser.
-3. **The backend server** — the "brain". It holds the single shared database and does all the real work.
+1. **The Android app** used by customers (to shop) and farmers (to list produce and deliver). It is one app that shows the right screens based on who logs in.
+2. **The web dashboard** used by the office from any computer browser.
+3. **The server** the "brain" that holds the single shared database and does all the work.
 
-> **Your data is always on the server, never only on a phone.** The app stores nothing important on the device (only the login token). Every product, order, price, photo, and rupee is recorded on the server. So: a lost or wiped phone loses no data; two staff see the same live information; and if you reinstall the app and log in, everything is still there. Back up the *server database* (Section 5) and you have backed up everything.
+**Your data is always on the server, never only on a phone.** The app keeps nothing important on the device (only the login token). Every product, order, price, photo and rupee is recorded on the server. So a lost or wiped phone loses no data, two staff see the same live information, and reinstalling the app and logging in brings everything back. Backing up the server database (Section 9) backs up everything.
 
-**Payment principle:** *All money goes to the department first.* Whether a customer pays cash, UPI at delivery, or (later) online, it is collected by the office. The office then pays each farmer their share (default 90%). The dashboard's Reports page tracks every rupee and produces the farmer payout sheet.
+**Money principle:** all customer money goes to the department first (cash, the department's UPI at delivery, or online later). The office then pays each farmer their share (default 90%). The dashboard's Reports page tracks every rupee and produces the farmer payout sheet.
 
-**Platform note:** the app is **Android only** today. iPhone users cannot install it. If you later need to reach iPhone customers, a mobile-website version of the *shop* can be added using the same server (ask the developer); the farmer/office side can stay Android.
+**Platform:** the app is Android only today. iPhone users cannot install it. A mobile-website version of the shop can be added later using the same server if needed.
 
 ---
 
-## 1. Who does what
+## 2. Who does what
 
 | Task | Who | Technical? |
 |---|---|---|
-| One-time deploy of the server + dashboard | A person comfortable with websites/GitHub (an IT contact or the developer) | Yes — about 1 hour, Section 2 |
-| Publishing the app to the Play Store | Same technical person | Yes — Section 4 |
-| Turning on online payments (Razorpay) | **A developer** (not just a settings change — see Section 3) | Yes — later |
-| Day-to-day running (approve listings, manage farmers, payouts) | Office staff (controllers) | No — Section 6 |
+| One-time setup of the server and dashboard | A technical helper (developer or IT contact) | Yes, about 1 hour, Sections 4 to 7 |
+| Building the phone app file | GymBuddy India or a technical helper | Yes, Section 8 |
+| Uploading the app to the Play Store | The department (from your Play Console account) | Some, Section 8 |
+| Turning on online payments (Razorpay) | A developer | Yes, later, Section 10 |
+| Day-to-day running (approve listings, farmers, payouts) | Office staff | No, Section 11 |
 
-You need a technical helper **only for the initial setup and for Razorpay**. Everyday operation is done from the dashboard with no technical skill.
+You need a technical helper only for the initial setup, the app build, and Razorpay. Everyday operation is done from the dashboard with no technical skill.
 
----
-
-## 2. One-time setup (technical helper, ~1 hour)
-
-### Accounts to create first (all have free tiers)
-- **GitHub** — to hold the code (you already have the repo: `SNF1/ecoshop`).
-- **Render** (render.com) — runs the server + dashboard, and gives you a free web address.
-- **Cloudflare R2** *or* **AWS S3** — stores the produce photos. (Cloudflare R2 has a generous free tier.)
-- A **domain name** is **optional** — Render gives you a free `https://something.onrender.com` address that works for launch. Buy a custom `.in` domain later only if you want a prettier address.
-
-### A. Deploy the server + dashboard (Render)
-1. Sign in to **render.com** with the GitHub account.
-2. **New + → Blueprint** → choose the `SNF1/ecoshop` repository.
-3. Render reads the included `render.yaml` and automatically sets up the web service **and** a free Postgres database. It generates the security key and turns off debug mode for you.
-4. Click **Apply / Create**. Wait for the first build to finish (a few minutes). It builds the dashboard, prepares files, and sets up the database automatically.
-5. You now have a live address like `https://ecoshop.onrender.com`. Opening it shows the dashboard login. **The dashboard "just works" at this address — it does not need a separate website or domain.**
-
-> Free tier caveat: the free server "sleeps" after ~15 minutes of no use, so the first request after idle takes ~30 seconds to wake. Fine for a pilot. When you want it always instant, upgrade the Render service to the cheapest paid tier.
-
-### B. Photo storage (so photos survive updates)
-The server's own disk is wiped on every update, so photos must live in object storage.
-1. Create a bucket in **Cloudflare R2** (or AWS S3).
-2. Get four values: bucket name, access key, secret key, and endpoint URL.
-3. In Render → your service → **Environment**, fill in:
-   - `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_ENDPOINT`
-4. Save. Render redeploys automatically. (If you launch without seller photos, you can skip this and add it later.)
-
-### C. Create the first office (controller) login
-1. In Render → your service → **Shell** tab.
-2. Run (use the office's real mobile number and a strong password):
-   ```
-   cd backend
-   python manage.py create_controller --phone 9000000001 --name "Primary Officer"
-   ```
-   It asks for a password (hidden). For a second controller, add `--secondary`.
-3. Go to `https://<your-address>/` and sign in with that mobile number + password.
-
-### D. First-run configuration (in the dashboard)
-Once logged in:
-- **Delivery areas** → add the real pincodes the office delivers to (the two seeded examples, `676301` / `676509`, are placeholders — confirm and replace).
-- **Reports → Department UPI** → enter the office's UPI ID and payee name. This is the QR customers scan when they pay "UPI at delivery." (Until this is set, the app tells deliverers the UPI is not configured.)
-- **Farmers** → add farmer accounts (mobile + password). Farmers cannot self-register; you create them. Customers self-register from the app.
-- **Catalogue** → check the sections/items/units are what you want; add any missing items.
-
-You are now live for **Cash on Delivery and UPI-at-delivery** orders.
+> If GymBuddy India has already deployed the server for you, you can skip Sections 4 to 7, use the web address you were given, and start at Section 8 (the app) after checking the setup in Section 7.
 
 ---
 
-## 3. Online payments (Razorpay) — planned, later
+## 3. Accounts you will need (all have free options)
 
-**Honest status:** online prepaid payment is **not finished** in the app yet. It is deliberately switched **off**, and the "Pay now" option is hidden. Turning it on is **not just a setting** — a developer must connect the Razorpay payment flow first. Cash and UPI-at-delivery work fully without any of this.
+- **GitHub** holds the code (the repository is `SNF1/ecoshop`).
+- **Render** (render.com) runs the server and dashboard, and gives a free web address.
+- **Google Play Console** (one-time fee of about US$25) to publish the Android app.
+- A **domain name** is optional. Render gives a free address like `https://your-app.onrender.com` that is fine for launch. Buy a custom name later only if you want a prettier address.
 
-### Step 1 — Get the Razorpay account (office can start now; takes 2–3 weeks)
-1. Sign up at **razorpay.com** as the department/office (business account).
-2. Complete **KYC** (business documents, bank account). This is the part that takes time — start early.
-3. Once approved, from the Razorpay Dashboard get the **Key ID** and **Key Secret** (use Test-mode keys first to trial, then Live keys).
-
-### Step 2 — A developer completes the integration
-The groundwork is in place (the money-recording and commission-split logic already exist and are tested). A developer still needs to:
-- Add the Razorpay SDK and create a Razorpay payment order at checkout.
-- Add a webhook that verifies Razorpay's payment confirmation and calls the existing "payment confirmed" logic (which writes the ledger entry and settles the order).
-- Add the payment screen in the app.
-This is a focused, well-scoped piece of work because the accounting side is done.
-
-### Step 3 — Switch it on
-After the developer finishes, in Render → Environment set:
-- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (from Step 1)
-- `PREPAID_ENABLED=True`
-
-and rebuild the app with the "Pay now" option shown. Cash/UPI are unaffected throughout.
+No payment card is required for the server or photo storage with the setup in this guide.
 
 ---
 
-## 4. Publishing the Android app to the Play Store
+## 4. Deploy the server and dashboard (Render)
 
-### A. One-time: a signing key (identity of your app)
-On the technical helper's computer, inside the `android` folder, create the app's signing key once and keep it safe forever (losing it means you can never update the app again):
+1. Sign in to **render.com** using the GitHub account (this lets Render read the code).
+2. Click **New +** then **Blueprint**.
+3. Choose the `SNF1/ecoshop` repository. If it is not listed, click to configure GitHub access and grant Render access to that repository.
+4. Render reads the included setup file and prepares a **web service** plus a free **Postgres database** automatically. It generates the security key and turns off debug mode for you.
+5. Click **Apply** (or **Create Services**) and wait for the first build to finish (a few minutes) until the service shows **Live**.
+6. At the top of the service page you will see your web address, for example `https://your-app.onrender.com`. Opening it shows the dashboard login page. The dashboard works at this address with no separate website needed.
+
+> Free tier note: the free server sleeps after about 15 minutes of no use, so the first request after idle takes around 30 to 50 seconds to wake. This is fine for a pilot. Upgrade the Render service to the cheapest paid tier when you want it always instant.
+
+---
+
+## 5. Create the first office login
+
+No account exists yet, so create the first controller using environment variables:
+
+1. On the `ecoshop` service, open the **Environment** tab.
+2. Add these three variables (click Add Environment Variable for each):
+
+| Key | Value |
+|---|---|
+| `BOOTSTRAP_CONTROLLER_PHONE` | the office's real mobile number, for example 9000000001 |
+| `BOOTSTRAP_CONTROLLER_PASSWORD` | a strong password you choose (at least 6 characters) |
+| `BOOTSTRAP_CONTROLLER_NAME` | Primary Officer |
+
+3. Click **Save Changes**. Render redeploys automatically. Wait until it shows **Live** again. During that deploy the account is created.
+4. Open your web address and sign in with that mobile number and password.
+5. For security, go back to **Environment** and delete `BOOTSTRAP_CONTROLLER_PASSWORD` after you have logged in successfully. (It will not reset an existing account, but there is no reason to keep the password there.)
+
+---
+
+## 6. Turn on photo storage
+
+So that produce photos survive server updates, store them in the database (no extra account or card needed):
+
+1. On the `ecoshop` service, open the **Environment** tab.
+2. Add one variable:
+
+| Key | Value |
+|---|---|
+| `USE_DB_FILE_STORAGE` | `True` |
+
+3. Click **Save Changes** and wait for the redeploy to be **Live**.
+
+From now on every produce photo a farmer uploads is stored in your database and survives all future updates. This is ideal for a pilot. If Eco-Shop grows very large, a developer can switch to dedicated photo storage later (the code already supports it).
+
+---
+
+## 7. First-time setup inside the dashboard
+
+Sign in at your web address, then:
+
+1. **Delivery areas:** add the real pincodes you deliver to, and remove the sample ones.
+2. **Reports, Department UPI:** enter the office UPI ID and payee name. This is the QR customers scan when they pay UPI at delivery.
+3. **Farmers:** add your farmer accounts (mobile number plus password). Farmers cannot register themselves. Customers register themselves from the app.
+4. **Catalogue:** check the sections, items and units, and add anything missing.
+
+At this point you are live for **Cash on Delivery** and **UPI at delivery** orders.
+
+Your privacy policy is also live at your web address followed by `/privacy/`, for example `https://your-app.onrender.com/privacy/`. You will need this link when publishing the app.
+
+---
+
+## 8. Build and publish the Android app
+
+The phone app must be built into a file and then uploaded to the Play Store. Building and uploading are two separate steps.
+
+### Who does what
+- **Uploading** to the Play Store is done from **your (the department's) Google Play Console account**, because that account owns the published app.
+- **Building** the app file needs developer tools (it is not done inside the Play Console). You have two choices:
+  - **Option A (simplest):** GymBuddy India builds the signed app file and sends it to you. You only upload it. You need no developer tools.
+  - **Option B:** your own technical person builds it (steps below).
+
+### A. One-time: the signing key
+The app needs a signing key that identifies it. Create it once and keep it safe forever, because losing it means you can never publish updates. On the computer doing the build, inside the `android` folder:
 ```
 keytool -genkeypair -v -keystore ecoshop-release.jks -alias ecoshop -keyalg RSA -keysize 2048 -validity 10000
 ```
-Then copy `android/keystore.properties.example` to `android/keystore.properties` and fill in the passwords/alias you just chose. **Never share or commit these two files** (`.jks` and `keystore.properties`).
+Then copy `android/keystore.properties.example` to `android/keystore.properties` and fill in the passwords and alias you chose. Never share or upload the `.jks` file or `keystore.properties`.
 
-### B. Build the release app
-From the `android` folder, using your live server address:
+### B. Build the app file
+The build needs a computer with Java (JDK 17) and the Android SDK (installing Android Studio provides both), plus the project files. From the `android` folder, using your live web address:
 ```
-gradlew bundleRelease -PapiBaseUrl=https://<your-address>/
+gradlew bundleRelease -PapiBaseUrl=https://your-app.onrender.com/
 ```
-This produces an **`.aab`** file (the format the Play Store wants) at
-`android/app/build/outputs/bundle/release/app-release.aab`.
-(Use `assembleRelease` instead if you specifically need an `.apk` for direct sideloading.)
+This produces the upload file at:
+```
+android/app/build/outputs/bundle/release/app-release.aab
+```
+Before each future release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts`. It currently starts at versionCode 1 and versionName 0.1.
 
-> Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts`. It currently starts at versionCode 1 / versionName 0.1.
-
-### C. Upload to the Play Store
-1. Create a **Google Play Console** account (one-time US$25).
-2. **Create app** → fill in the store listing (name "Eco-Shop", description, screenshots, icon, privacy policy URL — you must provide a privacy policy since the app collects names, phone numbers, and delivery addresses).
-3. Upload the `.aab`, complete the content/data-safety questionnaires, and submit for review. First review typically takes a few days.
-4. Start with **Internal testing** (share with a few office phones) before **Production**.
+### C. Publish to the Play Store
+1. Create a **Google Play Console** account (one-time fee about US$25) at play.google.com/console.
+2. Click **Create app** and fill in the listing: app name (Eco-Shop), short and full description, app icon, screenshots, and category.
+3. Provide the **privacy policy URL** from Section 7 (`https://your-app.onrender.com/privacy/`).
+4. Complete the **Data safety** and **Content rating** questionnaires (the app collects names, mobile numbers and delivery addresses, which you declare here).
+5. Upload the `app-release.aab` file. Accept **Play App Signing** when offered (Google securely manages the final signing key; your key becomes the upload key).
+6. Start with **Internal testing** to try it on a few office phones, then move to **Production** and submit for review. The first review usually takes a few days.
 
 ---
 
-## 5. Maintenance, backups, security
+## 9. Maintenance, backups and security
 
-- **Database backups:** Render's managed Postgres has automatic backups; confirm they're enabled and note how to restore. This database *is* all your data — protect it.
-- **Photo backups:** your R2/S3 bucket holds the photos; keep its credentials safe.
-- **Updating the app/website:** push changes to GitHub → Render rebuilds the website automatically; the phone app must be rebuilt (Section 4) and re-uploaded for app changes.
-- **Security already built in:** passwords are securely hashed; login is rate-limited and locks an account after repeated wrong attempts; the connection is HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident.
-- **Keep private:** the `.jks` signing key, `keystore.properties`, all `STORAGE_*` and `RAZORPAY_*` keys, and the Render database credentials. Anyone with these can impersonate or damage the service.
-- **Forgot password:** there is no email/SMS reset (by design). A controller resets any farmer's or customer's password from the dashboard (Farmers / Customers pages).
+- **Database backups:** your Render Postgres database has automatic backups. Confirm they are enabled and know how to restore. This database is all your data (including photos), so protect it.
+- **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
+- **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident.
+- **Keep private:** the signing key (`.jks`) and `keystore.properties`, all values in the Render Environment tab, and the database credentials. Anyone with these can impersonate or damage the service.
+- **Forgot password:** there is no email or SMS reset (by design). A controller resets any farmer's or customer's password from the dashboard.
 
 ---
 
-## 6. Everyday operations (office staff — no technical skill needed)
+## 10. Online payments (Razorpay), planned for later
+
+**Honest status:** online prepaid payment is **not finished** yet. It is deliberately switched off and hidden in the app. Cash and UPI at delivery work fully without it. Turning it on is not just a setting; a developer must connect the Razorpay payment flow first.
+
+**Step 1, get the account (start early, takes 2 to 3 weeks):** sign up at razorpay.com as the office (business account) and complete KYC (business documents and bank account). Once approved, obtain the Key ID and Key Secret.
+
+**Step 2, a developer completes the integration:** the money-recording and commission-split logic already exist and are tested. A developer needs to add the Razorpay payment step at checkout, add a confirmation webhook that calls the existing "payment confirmed" logic, and add the payment screen in the app.
+
+**Step 3, switch it on:** after the developer finishes, set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `PREPAID_ENABLED=True` in the Render Environment tab, and release an updated app. Cash and UPI are unaffected throughout.
+
+---
+
+## 11. Everyday operations (office staff, no technical skill)
 
 All from the dashboard at your web address:
-- **Listings / Photo checks:** approve farmer produce and set the final price; approve photos farmers add to live listings; pull a listing from sale with a reason.
-- **Farmers / Customers:** add or deactivate farmer accounts; help anyone who forgot a password by resetting it.
+
+- **Listings and Photo checks:** approve farmer produce and set the final price; approve photos farmers add to live listings; pull a listing from sale with a reason.
+- **Farmers and Customers:** add or deactivate farmer accounts; reset a password for anyone who forgot theirs.
 - **Delivery areas:** manage which pincodes you deliver to.
 - **Inventory:** see total live stock per item across farmers.
-- **Reports:** the money ledger (every sale, department vs farmer share), the **payout sheet** telling you what to pay each farmer, and CSV export. Confirm cash/UPI collection with **Confirm payment** so it enters the ledger.
+- **Reports:** the money ledger (every sale, department and farmer share), the payout sheet showing what to pay each farmer, and CSV export. Confirm cash or UPI collection with **Confirm payment** so it enters the ledger.
 
-Farmers use the app to list produce, add photos, see orders assigned to them, show the department UPI QR at UPI deliveries, and mark deliveries done. Customers use the app to browse, add addresses, and order (Cash on Delivery or UPI at delivery for now).
-
----
-
-## 7. Limitations & who to call
-
-- **Android only** (no iPhone app yet).
-- **Online card/UPI prepayment** needs the developer step in Section 3; cash and UPI-at-delivery work now.
-- Initial deploy and Razorpay integration need a technical person; everything else is done from the dashboard.
-
-For code-level help, the repository is `github.com/SNF1/ecoshop`; a developer can read this file, `backend/.env.example` (every configuration setting explained), and `render.yaml` (the deploy recipe) for the technical details.
+Farmers use the app to list produce, add photos, see orders assigned to them, show the department UPI QR at UPI deliveries, and mark deliveries done. Customers use the app to browse, save addresses, and order (Cash on Delivery or UPI at delivery for now).
 
 ---
 
-*Prepared by GymBuddy India. © 2026 GymBuddy India. All rights reserved.*
+## 12. Limitations and support
+
+- Android only (no iPhone app yet).
+- Online card or UPI prepayment needs the developer step in Section 10; cash and UPI at delivery work now.
+- Initial setup, the app build, and Razorpay need a technical person; everything else is done from the dashboard.
+
+For code-level help, the repository is `github.com/SNF1/ecoshop`. A developer can read this guide, `backend/.env.example` (every setting explained), and `render.yaml` (the deploy recipe).
+
+---
+
+*Prepared by GymBuddy India. Copyright 2026 GymBuddy India. All rights reserved. Eco-Shop is provided for the Makkaraparamba Agricultural Office, Department of Agriculture.*
