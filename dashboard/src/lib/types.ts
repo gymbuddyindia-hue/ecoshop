@@ -1,5 +1,39 @@
 export type Role = 'primary' | 'secondary' | 'farmer' | 'customer'
 
+// --- Customer shop (PWA) ---
+export interface Address {
+  id: number
+  label: string
+  line: string
+  pincode: string
+  phone: string
+}
+
+export interface OrderItemView {
+  id: number
+  item_name: string
+  unit_name: string
+  qty: string
+  unit_price_at_purchase: string
+  line_total: string
+}
+
+export interface OrderFulfilment {
+  id: number
+  seller_name: string
+  delivery_status: string
+  items: OrderItemView[]
+}
+
+export interface CustomerOrder {
+  id: number
+  payment_mode: string
+  payment_status: string
+  total: string
+  created_at: string
+  fulfilments: OrderFulfilment[]
+}
+
 export interface User {
   id: number
   phone: string

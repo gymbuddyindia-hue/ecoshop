@@ -114,6 +114,19 @@ export async function apiList<T>(path: string): Promise<T[]> {
   return page.results
 }
 
+/** Customer self-registration (mobile + password), then they log in normally. */
+export async function signup(phone: string, name: string, password: string): Promise<void> {
+  const res = await fetch('/api/auth/signup/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, name, password }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new ApiError(res.status, data, messageFromBody(res.status, data))
+  }
+}
+
 export async function login(phone: string, password: string): Promise<void> {
   const res = await fetch('/api/auth/token/', {
     method: 'POST',

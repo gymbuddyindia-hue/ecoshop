@@ -38,6 +38,12 @@ urlpatterns = [
     # Public privacy policy (required for the Play Store listing). Same-origin,
     # so the URL is https://<your-domain>/privacy/.
     path("privacy/", TemplateView.as_view(template_name="privacy.html"), name="privacy"),
+    # PWA service worker, served from the root so its scope covers the whole app.
+    path(
+        "sw.js",
+        TemplateView.as_view(template_name="sw.js", content_type="application/javascript"),
+        name="service-worker",
+    ),
     # Serve DB-stored uploaded files (listing photos) when USE_DB_FILE_STORAGE
     # is on. Public: product images the apps load directly.
     re_path(r"^files/(?P<name>.+)$", serve_stored_file, name="stored-file"),
@@ -52,7 +58,7 @@ if settings.SERVE_DASHBOARD:
     urlpatterns += [
         path("", TemplateView.as_view(template_name="index.html"), name="dashboard"),
         re_path(
-            r"^(?!api/|admin/|static/|media/|privacy/|files/).*$",
+            r"^(?!api/|admin/|static/|media/|privacy/|files/|sw\.js).*$",
             TemplateView.as_view(template_name="index.html"),
         ),
     ]

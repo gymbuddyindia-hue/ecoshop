@@ -3,6 +3,24 @@ import { createRoot } from 'react-dom/client'
 import './styles/global.css'
 import { App } from './App.tsx'
 
+// PWA links, base-aware (BASE_URL is '/' in dev, '/static/' in the built app).
+const base = import.meta.env.BASE_URL
+function addHead(tag: string, attrs: Record<string, string>) {
+  const el = document.createElement(tag)
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v))
+  document.head.appendChild(el)
+}
+addHead('link', { rel: 'manifest', href: `${base}manifest.webmanifest` })
+addHead('link', { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` })
+
+// The service worker is served from the site root (see backend URL conf) so its
+// scope covers the whole app, which the /static/-based assets cannot provide.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

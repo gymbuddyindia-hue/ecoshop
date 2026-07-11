@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './lib/auth'
+import { Welcome } from './Welcome'
+import { CustomerApp } from './customer/CustomerApp'
+import { FarmerNotice } from './FarmerNotice'
 import { Layout } from './components/Layout'
-import { Login } from './pages/Login'
 import { Listings } from './pages/Listings'
 import { PhotoChecks } from './pages/PhotoChecks'
 import { Inventory } from './pages/Inventory'
@@ -16,21 +18,32 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 })
 
-function Protected() {
-  const { user, loading } = useAuth()
-  if (loading) return <div className="page-state">Loading…</div>
-  if (!user) return <Navigate to="/login" replace />
-  // Only controllers use the dashboard.
-  if (user.role !== 'primary' && user.role !== 'secondary') {
-    return <div className="page-state error">This dashboard is for controllers only.</div>
-  }
-  return <Layout />
+function DashboardRoutes() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/listings" element={<Listings />} />
+        <Route path="/photo-checks" element={<PhotoChecks />} />
+        <Route path="/inventory" element={<Inventory />} />
+        <Route path="/catalogue" element={<Catalogue />} />
+        <Route path="/farmers" element={<Farmers />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/delivery-areas" element={<DeliveryAreas />} />
+        <Route path="/reports" element={<Reports />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/listings" replace />} />
+    </Routes>
+  )
 }
 
-function LoginRoute() {
-  const { user } = useAuth()
-  if (user) return <Navigate to="/listings" replace />
-  return <Login />
+/** One web app, routed by role after login — the same shape as the phone app. */
+function Root() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="page-state">Loading…</div>
+  if (!user) return <Welcome />
+  if (user.role === 'customer') return <CustomerApp />
+  if (user.role === 'farmer') return <FarmerNotice />
+  return <DashboardRoutes />
 }
 
 export function App() {
@@ -38,20 +51,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginRoute />} />
-            <Route element={<Protected />}>
-              <Route path="/listings" element={<Listings />} />
-              <Route path="/photo-checks" element={<PhotoChecks />} />
-              <Route path="/inventory" element={<Inventory />} />
-              <Route path="/catalogue" element={<Catalogue />} />
-              <Route path="/farmers" element={<Farmers />} />
-              <Route path="/customers" element={<Customers />} />
-              <Route path="/delivery-areas" element={<DeliveryAreas />} />
-              <Route path="/reports" element={<Reports />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/listings" replace />} />
-          </Routes>
+          <Root />
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
