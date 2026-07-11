@@ -121,9 +121,34 @@ export interface CatalogueItem {
   name_ml: string
   name_en: string
   default_unit: number
+  default_unit_name: string
   is_active: boolean
   created_by: number
   created_at: string
+}
+
+// --- Farmer app (PWA) ---
+export interface PriceHint {
+  market_avg_price: number | string | null
+  department_price: number | string | null
+  suggested_price: number | string | null
+}
+
+export interface FarmerFulfilment {
+  id: number
+  order: number
+  delivery_status: string
+  customer_name: string
+  customer_phone: string
+  delivery_address: Address | null
+  payment_mode: string
+  payment_status: string
+  items: OrderItemView[]
+}
+
+export interface DepartmentUpi {
+  vpa: string
+  payee_name: string
 }
 
 export interface ServiceableArea {

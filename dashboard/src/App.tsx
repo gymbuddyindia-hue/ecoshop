@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './lib/auth'
 import { Welcome } from './Welcome'
 import { CustomerApp } from './customer/CustomerApp'
-import { FarmerNotice } from './FarmerNotice'
+import { FarmerApp } from './farmer/FarmerApp'
 import { Layout } from './components/Layout'
 import { Listings } from './pages/Listings'
 import { PhotoChecks } from './pages/PhotoChecks'
@@ -42,7 +42,7 @@ function Root() {
   if (loading) return <div className="page-state">Loading…</div>
   if (!user) return <Welcome />
   if (user.role === 'customer') return <CustomerApp />
-  if (user.role === 'farmer') return <FarmerNotice />
+  if (user.role === 'farmer') return <FarmerApp />
   return <DashboardRoutes />
 }
 

@@ -95,6 +95,23 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return data as T
 }
 
+/** Multipart upload (e.g. a listing photo). Lets the browser set the multipart
+ *  Content-Type/boundary; refreshes the token once on a 401. */
+export async function apiUpload<T>(path: string, form: FormData, retry = true): Promise<T> {
+  const headers: Record<string, string> = {}
+  const access = tokenStore.access
+  if (access) headers.Authorization = `Bearer ${access}`
+
+  const res = await fetch(path, { method: 'POST', headers, body: form })
+  if (res.status === 401 && retry && (await refreshAccess())) {
+    return apiUpload<T>(path, form, false)
+  }
+  const text = await res.text()
+  const data = text ? JSON.parse(text) : null
+  if (!res.ok) throw new ApiError(res.status, data, messageFromBody(res.status, data))
+  return data as T
+}
+
 /** DRF paginated list envelope. */
 export interface Page<T> {
   count: number
