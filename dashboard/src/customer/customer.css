@@ -323,3 +323,27 @@
   padding: 2rem;
 }
 .confirm .tick { font-size: 3.5rem; }
+
+/* Install app hint */
+.install-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.8rem;
+  margin-top: 1.25rem;
+  font-size: var(--text-sm);
+}
+.install-hint .ih-text { flex: 1; min-width: 140px; }
+.install-hint .ih-ios { color: var(--color-text-muted); }
+.install-hint .ih-close {
+  background: none;
+  border: none;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  padding: 0 0.2rem;
+}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from './lib/auth'
 import { signup as apiSignup, ApiError } from './lib/api'
+import { InstallHint } from './customer/InstallHint'
 import './customer/customer.css'
 
 export function Welcome() {
@@ -91,6 +92,8 @@ export function Welcome() {
           </>
         )}
       </div>
+
+      <InstallHint />
     </div>
   )
 }

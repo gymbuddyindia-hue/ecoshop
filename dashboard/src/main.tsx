@@ -21,6 +21,14 @@ if ('serviceWorker' in navigator) {
   })
 }
 
+// Capture Chrome/Android's install prompt as early as possible (it can fire
+// before the UI mounts) so the "Install app" button can trigger it later.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault()
+  ;(window as unknown as { deferredInstall?: Event }).deferredInstall = e
+  window.dispatchEvent(new Event('installavailable'))
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
