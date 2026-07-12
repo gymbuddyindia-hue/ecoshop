@@ -135,10 +135,13 @@ DATABASES = {
 
 
 # --- Cache -------------------------------------------------------------------
-# Throttle and lockout counters live here. The in-memory default is fine for a
-# single worker; set REDIS_URL in production so counters are shared across
-# workers (otherwise each worker keeps its own counts and limits multiply).
+# Login throttle and account-lockout counters live in the cache, so it MUST be
+# shared across gunicorn workers — otherwise each worker keeps its own counts,
+# throttle limits multiply and lockouts don't stick (production runs >1 worker).
+# Priority: Redis if configured; else a database-backed cache in production
+# (shared across workers, no extra service); else in-memory for dev and tests.
 
+CACHE_TABLE = "ecoshop_cache"
 REDIS_URL = os.getenv("REDIS_URL", "")
 
 if REDIS_URL:
@@ -146,6 +149,15 @@ if REDIS_URL:
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
             "LOCATION": REDIS_URL,
+        }
+    }
+elif not DEBUG:
+    # DatabaseCache is shared across all workers on one Postgres instance. The
+    # table is created idempotently on deploy (createcachetable in build.sh).
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": CACHE_TABLE,
         }
     }
 

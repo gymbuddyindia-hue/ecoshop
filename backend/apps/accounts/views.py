@@ -19,6 +19,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .models import CONTROLLER_ROLES, Role, User
 from .permissions import IsController, IsPrimaryController
+from .sessions import revoke_all_sessions
 from .serializers import (
     ControllerSerializer,
     ControllerWriteSerializer,
@@ -144,6 +145,8 @@ class FarmerViewSet(
         serializer.is_valid(raise_exception=True)
         farmer.set_password(serializer.validated_data["password"])
         farmer.save(update_fields=["password"])
+        # The old password is now assumed compromised: sign out every device.
+        revoke_all_sessions(farmer)
         return Response({"detail": "Password updated."})
 
 
@@ -175,6 +178,8 @@ class ControllerViewSet(
         serializer.is_valid(raise_exception=True)
         controller.set_password(serializer.validated_data["password"])
         controller.save(update_fields=["password"])
+        # The old password is now assumed compromised: sign out every device.
+        revoke_all_sessions(controller)
         return Response({"detail": "Password updated."})
 
 
@@ -211,6 +216,8 @@ class CustomerViewSet(
         serializer.is_valid(raise_exception=True)
         customer.set_password(serializer.validated_data["password"])
         customer.save(update_fields=["password"])
+        # The old password is now assumed compromised: sign out every device.
+        revoke_all_sessions(customer)
         return Response({"detail": "Password updated."})
 
 
