@@ -10,6 +10,7 @@ import { PhotoChecks } from './pages/PhotoChecks'
 import { Inventory } from './pages/Inventory'
 import { Catalogue } from './pages/Catalogue'
 import { Farmers } from './pages/Farmers'
+import { Controllers } from './pages/Controllers'
 import { Customers } from './pages/Customers'
 import { DeliveryAreas } from './pages/DeliveryAreas'
 import { Reports } from './pages/Reports'
@@ -27,6 +28,7 @@ function DashboardRoutes() {
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/catalogue" element={<Catalogue />} />
         <Route path="/farmers" element={<Farmers />} />
+        <Route path="/controllers" element={<Controllers />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/delivery-areas" element={<DeliveryAreas />} />
         <Route path="/reports" element={<Reports />} />

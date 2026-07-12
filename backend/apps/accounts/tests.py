@@ -353,3 +353,52 @@ class LoginThrottleTests(APITestCase):
         statuses = [self.client.post(url, creds).status_code for _ in range(11)]
         self.assertEqual(statuses[0], status.HTTP_200_OK)
         self.assertEqual(statuses[-1], status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class ControllerManagementTests(APITestCase):
+    """Primary controller manages controller accounts (§3); secondary cannot."""
+
+    def setUp(self):
+        self.primary = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        self.secondary = User.objects.create_user(
+            phone="9000000002", role=Role.SECONDARY_CONTROLLER, password="pass12"
+        )
+
+    def test_primary_creates_secondary_controller(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("controller-list"),
+            {"phone": "9000000009", "name": "Secretary", "password": "pass12", "role": "secondary"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        u = User.objects.get(phone="9000000009")
+        self.assertEqual(u.role, Role.SECONDARY_CONTROLLER)
+        self.assertTrue(u.is_staff)
+        self.assertTrue(u.check_password("pass12"))
+
+    def test_secondary_cannot_manage_controllers(self):
+        self.client.force_authenticate(self.secondary)
+        self.assertEqual(
+            self.client.get(reverse("controller-list")).status_code, status.HTTP_403_FORBIDDEN
+        )
+
+    def test_reset_controller_password(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("controller-reset-password", args=[self.secondary.id]),
+            {"password": "brandnew1"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.secondary.refresh_from_db()
+        self.assertTrue(self.secondary.check_password("brandnew1"))
+
+    def test_list_shows_controllers_not_customers(self):
+        User.objects.create_customer(phone="9000000020", password="pass12")
+        self.client.force_authenticate(self.primary)
+        resp = self.client.get(reverse("controller-list"))
+        phones = {c["phone"] for c in resp.data["results"]}
+        self.assertIn("9000000001", phones)
+        self.assertIn("9000000002", phones)
+        self.assertNotIn("9000000020", phones)

@@ -17,9 +17,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .models import Role, User
-from .permissions import IsController
+from .models import CONTROLLER_ROLES, Role, User
+from .permissions import IsController, IsPrimaryController
 from .serializers import (
+    ControllerSerializer,
+    ControllerWriteSerializer,
     CustomerSignupSerializer,
     FarmerSerializer,
     FarmerWriteSerializer,
@@ -142,6 +144,37 @@ class FarmerViewSet(
         serializer.is_valid(raise_exception=True)
         farmer.set_password(serializer.validated_data["password"])
         farmer.save(update_fields=["password"])
+        return Response({"detail": "Password updated."})
+
+
+class ControllerViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """The primary controller manages controller accounts: add a secondary (or
+    primary) controller, rename, deactivate, or reset a password. Primary-only,
+    since controllers are the domain's trusted operators (§3). No delete:
+    controllers are deactivated so their audit trail survives."""
+
+    permission_classes = [IsPrimaryController]
+    http_method_names = ["get", "post", "patch", "head", "options"]
+    queryset = User.objects.filter(role__in=CONTROLLER_ROLES).order_by("role", "name", "phone")
+
+    def get_serializer_class(self):
+        if self.action in {"create", "update", "partial_update"}:
+            return ControllerWriteSerializer
+        return ControllerSerializer
+
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request, pk=None):
+        controller = self.get_object()
+        serializer = SetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        controller.set_password(serializer.validated_data["password"])
+        controller.save(update_fields=["password"])
         return Response({"detail": "Password updated."})
 
 

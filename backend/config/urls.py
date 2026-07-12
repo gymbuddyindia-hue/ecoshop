@@ -14,6 +14,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts.views import (
+    ControllerViewSet,
     CustomerViewSet,
     FarmerViewSet,
     ThrottledTokenObtainPairView,
@@ -21,6 +22,7 @@ from apps.accounts.views import (
 from apps.filestore.views import serve_stored_file
 
 router = DefaultRouter()
+router.register("controllers", ControllerViewSet, basename="controller")
 router.register("farmers", FarmerViewSet, basename="farmer")
 router.register("customers", CustomerViewSet, basename="customer")
 

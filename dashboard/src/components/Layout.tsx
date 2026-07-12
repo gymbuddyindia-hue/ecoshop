@@ -2,12 +2,20 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import './layout.css'
 
-const NAV = [
+interface NavItem {
+  to: string
+  label: string
+  icon: string
+  primaryOnly?: boolean
+}
+
+const NAV: NavItem[] = [
   { to: '/listings', label: 'Listings', icon: '🧺' },
   { to: '/photo-checks', label: 'Photo checks', icon: '📷' },
   { to: '/inventory', label: 'Inventory', icon: '📦' },
   { to: '/catalogue', label: 'Catalogue', icon: '📒' },
   { to: '/farmers', label: 'Farmers', icon: '🧑‍🌾' },
+  { to: '/controllers', label: 'Controllers', icon: '🛡️', primaryOnly: true },
   { to: '/customers', label: 'Customers', icon: '🧑‍🤝‍🧑' },
   { to: '/delivery-areas', label: 'Delivery areas', icon: '📍' },
   { to: '/reports', label: 'Reports', icon: '📊' },
@@ -15,6 +23,7 @@ const NAV = [
 
 export function Layout() {
   const { user, logout } = useAuth()
+  const nav = NAV.filter((item) => !item.primaryOnly || user?.role === 'primary')
 
   return (
     <div className="shell">
@@ -28,7 +37,7 @@ export function Layout() {
         </div>
 
         <nav className="nav">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

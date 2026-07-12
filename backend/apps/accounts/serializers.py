@@ -86,6 +86,75 @@ class FarmerWriteSerializer(serializers.Serializer):
         return FarmerSerializer(instance).data
 
 
+class ControllerSerializer(serializers.ModelSerializer):
+    """Read view of a controller for the primary controller's management screen."""
+
+    role_display = serializers.CharField(source="get_role_display", read_only=True)
+
+    class Meta:
+        model = User
+        fields = ["id", "phone", "name", "role", "role_display", "is_active", "created_at"]
+        read_only_fields = fields
+
+
+class ControllerWriteSerializer(serializers.Serializer):
+    """Create or edit a controller (primary-only). On create, phone + password +
+    role are required; on edit, only name / is_active change."""
+
+    CONTROLLER_ROLES = {Role.PRIMARY_CONTROLLER, Role.SECONDARY_CONTROLLER}
+
+    phone = serializers.CharField(max_length=20, required=False)
+    name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    password = serializers.CharField(write_only=True, min_length=6, max_length=128, required=False)
+    role = serializers.ChoiceField(choices=list(CONTROLLER_ROLES), required=False)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_phone(self, value: str) -> str:
+        try:
+            phone = normalize_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+        existing = User.objects.filter(phone=phone)
+        if self.instance:
+            existing = existing.exclude(pk=self.instance.pk)
+        if existing.exists():
+            raise serializers.ValidationError("This mobile number is already registered.")
+        return phone
+
+    def validate_name(self, value: str) -> str:
+        return sanitize_name(value)
+
+    def validate_password(self, value: str) -> str:
+        try:
+            validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+        return value
+
+    def create(self, validated_data) -> User:
+        if not validated_data.get("phone"):
+            raise serializers.ValidationError({"phone": "Mobile number is required."})
+        if not validated_data.get("password"):
+            raise serializers.ValidationError({"password": "A password is required."})
+        return User.objects.create_user(
+            phone=validated_data["phone"],
+            role=validated_data.get("role", Role.SECONDARY_CONTROLLER),
+            password=validated_data["password"],
+            name=validated_data.get("name", ""),
+            is_staff=True,
+        )
+
+    def update(self, instance: User, validated_data) -> User:
+        instance.name = validated_data.get("name", instance.name)
+        if "is_active" in validated_data:
+            instance.is_active = validated_data["is_active"]
+        instance.save(update_fields=["name", "is_active"])
+        return instance
+
+    def to_representation(self, instance: User):
+        return ControllerSerializer(instance).data
+
+
 class SetPasswordSerializer(serializers.Serializer):
     """Department-assisted password reset (no OTP/email): a controller sets a new
     password for a farmer who has forgotten theirs."""

@@ -97,6 +97,16 @@ export interface Farmer {
   created_at: string
 }
 
+export interface Controller {
+  id: number
+  phone: string
+  name: string
+  role: 'primary' | 'secondary'
+  role_display: string
+  is_active: boolean
+  created_at: string
+}
+
 export interface Section {
   id: number
   slug: string
