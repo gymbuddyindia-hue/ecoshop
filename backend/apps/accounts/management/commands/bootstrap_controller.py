@@ -12,6 +12,11 @@ place — once the account exists this is a no-op; it never resets a password.
     BOOTSTRAP_CONTROLLER_PHONE=9000000001
     BOOTSTRAP_CONTROLLER_PASSWORD=<strong password>
     BOOTSTRAP_CONTROLLER_NAME=Primary Officer   # optional
+
+Password recovery without a Shell (free tier): set BOOTSTRAP_CONTROLLER_RESET=1
+and redeploy. On that deploy, if the controller already exists its password is
+reset to BOOTSTRAP_CONTROLLER_PASSWORD. REMOVE the env var afterwards, or every
+future deploy will overwrite the password again.
 """
 
 from __future__ import annotations
@@ -48,8 +53,21 @@ class Command(BaseCommand):
             self.stderr.write("bootstrap_controller: password too short (min 6), skipping.")
             return
 
-        if User.objects.filter(phone=phone).exists():
-            self.stdout.write(f"bootstrap_controller: {phone} already exists, skipping.")
+        reset = os.getenv("BOOTSTRAP_CONTROLLER_RESET", "").strip().lower() in {"1", "true", "yes"}
+
+        existing = User.objects.filter(phone=phone).first()
+        if existing is not None:
+            if not reset:
+                self.stdout.write(f"bootstrap_controller: {phone} already exists, skipping.")
+                return
+            existing.set_password(password)
+            existing.save(update_fields=["password"])
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"bootstrap_controller: reset password for existing controller {phone}. "
+                    "Remove BOOTSTRAP_CONTROLLER_RESET so future deploys stop overwriting it."
+                )
+            )
             return
 
         User.objects.create_user(
