@@ -123,6 +123,58 @@ class ListingCreateTests(ListingFixtureMixin, APITestCase):
         self.assertEqual(listing.approved_price, Decimal("40.00"))
 
 
+class ListingOnBehalfTests(ListingFixtureMixin, APITestCase):
+    """A controller lists produce for a farmer who cannot use the app (§3)."""
+
+    def test_controller_lists_for_farmer_goes_live_attributed_to_farmer(self):
+        self.client.force_authenticate(self.primary)
+        payload = {**self.payload(), "on_behalf_of": self.farmer.id}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        listing = Listing.objects.get()
+        # Money and shares follow the seller, so the seller must be the farmer.
+        self.assertEqual(listing.seller, self.farmer)
+        self.assertEqual(listing.listed_by, self.primary)
+        self.assertFalse(listing.is_department)
+        self.assertEqual(listing.status, ListingStatus.LIVE)
+        self.assertEqual(listing.approved_price, Decimal("40.00"))
+        self.assertEqual(resp.data["seller_name"], "Ravi")
+        self.assertEqual(resp.data["listed_by"], self.primary.id)
+
+    def test_cannot_list_on_behalf_of_a_non_farmer(self):
+        self.client.force_authenticate(self.primary)
+        payload = {**self.payload(), "on_behalf_of": self.secondary.id}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("on_behalf_of", resp.data)
+
+    def test_cannot_list_on_behalf_of_inactive_farmer(self):
+        self.other_farmer.is_active = False
+        self.other_farmer.save(update_fields=["is_active"])
+        self.client.force_authenticate(self.primary)
+        payload = {**self.payload(), "on_behalf_of": self.other_farmer.id}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_on_behalf_and_department_are_mutually_exclusive(self):
+        self.client.force_authenticate(self.primary)
+        payload = {**self.payload(), "on_behalf_of": self.farmer.id, "is_department": True}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_farmer_cannot_list_on_behalf_of_another(self):
+        # A farmer passing on_behalf_of has it ignored: they list for themselves,
+        # pending review as usual — never as another farmer.
+        self.client.force_authenticate(self.farmer)
+        payload = {**self.payload(), "on_behalf_of": self.other_farmer.id}
+        resp = self.client.post(reverse("listings:listing-list"), payload)
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        listing = Listing.objects.get()
+        self.assertEqual(listing.seller, self.farmer)
+        self.assertIsNone(listing.listed_by)
+        self.assertEqual(listing.status, ListingStatus.PENDING)
+
+
 class ListingVisibilityTests(ListingFixtureMixin, APITestCase):
     def test_customer_sees_only_live(self):
         self.make_listing(status_=ListingStatus.PENDING)

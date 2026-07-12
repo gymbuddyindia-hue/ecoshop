@@ -75,6 +75,9 @@ export interface Listing {
   section: string
   seller: number
   seller_name: string
+  // Set when a controller listed on a farmer's behalf; null otherwise.
+  listed_by: number | null
+  listed_by_name: string | null
   is_department: boolean
   unit: number
   unit_name: string

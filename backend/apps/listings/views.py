@@ -117,12 +117,23 @@ class ListingViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        # A controller listing department stock is the pricing authority, so the
-        # listing goes live immediately at the price they set. Farmer listings
-        # start pending and a controller approves them (the audit trail).
+        on_behalf_of = serializer.validated_data.pop("on_behalf_of", None)
+        # A controller is the pricing authority, so anything they enter goes live
+        # immediately at the price they set: department stock (sold as the
+        # department), or a farmer's produce entered on their behalf when the
+        # farmer cannot use the app (§3) — seller is the farmer, listed_by records
+        # who entered it. Farmer self-listings start pending for controller review.
         if user.is_controller and serializer.validated_data.get("is_department"):
             serializer.save(
                 seller=user,
+                status=ListingStatus.LIVE,
+                approved_price=serializer.validated_data["proposed_price"],
+            )
+        elif user.is_controller and on_behalf_of is not None:
+            serializer.save(
+                seller=on_behalf_of,
+                listed_by=user,
+                is_department=False,
                 status=ListingStatus.LIVE,
                 approved_price=serializer.validated_data["proposed_price"],
             )

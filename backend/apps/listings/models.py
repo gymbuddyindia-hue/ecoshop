@@ -35,6 +35,17 @@ class Listing(models.Model):
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="listings"
     )
+    # Set when a controller lists on a farmer's behalf (§3): the seller is still
+    # the farmer (their stock, their money share), but this records which
+    # controller entered it, for the action log. Null for self-listed produce
+    # and department stock.
+    listed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="listed_on_behalf",
+    )
     # True for department-owned stock (created by a controller); 100% commission.
     is_department = models.BooleanField(default=False)
 
