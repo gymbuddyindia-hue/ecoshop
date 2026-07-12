@@ -9,9 +9,20 @@ Welcome to Eco-Shop, your online marketplace where local farmers sell produce to
 ## 1. What you have
 
 - **The dashboard** (your control panel), which you open in a web browser on any computer.
-- **The app**, which farmers and customers install on their Android phones from the Play Store.
+- **The app**, which farmers and customers use on their phones. They can install it today straight from your web address (works on **both iPhone and Android**), and a Play Store version will follow.
 
 Everything you and the farmers do is saved on a central server, so all staff always see the same up-to-date information, and nothing is lost if a phone is changed.
+
+---
+
+## 1a. How people install the app (iPhone and Android)
+
+Give customers and farmers your web address: **`https://ecoshop-jxk1.onrender.com`**. Ask them to open it on their phone and add it to their home screen, so it works just like an app:
+
+- **On Android:** open the address in **Chrome**, then tap **Install** (a button appears on the screen, or use Chrome's menu → "Install app").
+- **On iPhone:** open the address in **Safari**, tap the **Share** button, then **Add to Home Screen**.
+
+An Eco-Shop icon appears on their phone. Customers create their own account and start shopping; farmers sign in with the mobile number and password you gave them. (The very first time each day it may take up to a minute to open while the server wakes.)
 
 ---
 
@@ -35,6 +46,9 @@ When a farmer lists an item, it appears under **Listings** as "Pending". Open it
 
 ### Check photos
 Under **Photo checks**, you see photos farmers add to items that are already live. Approve a photo to show it to customers, or reject it. This keeps the produce photos trustworthy.
+
+### Manage office logins (Primary Controller only)
+Under **Controllers**, the Primary Controller can add other office staff logins. Click **Add controller**, enter a name, mobile number, a password, and the role (**Secondary Controller** for a normal officer). Give that person the mobile number and password to sign in. You can **Reset password** for any controller (including yourself), or **Deactivate** an account. This is how you set up the login for a second officer.
 
 ### Manage farmers
 Under **Farmers**, add a new farmer account (their mobile number and a password), or deactivate one. Farmers cannot register themselves, so you control who can sell. Customers register themselves from the app.

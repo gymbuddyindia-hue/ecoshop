@@ -15,11 +15,12 @@ GymBuddy India has already completed the technical setup. As of this guide:
 - **The server and dashboard are live** at **`https://ecoshop-jxk1.onrender.com`**.
 - **Photo storage is on** (photos are saved in the database and survive updates).
 - **The privacy policy is live** at **`https://ecoshop-jxk1.onrender.com/privacy/`**.
-- **The Android app is built and signed**, ready to publish. You have been given two files:
+- **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8) — no Play Store needed. This is the fastest way to launch.
+- **The Android app is also built and signed**, ready to publish to the Play Store when you are. You have two files:
   - **`Eco-Shop-v0.1.aab`** the file you upload to the Google Play Store.
   - **`Eco-Shop-v0.1.apk`** an installable copy for testing on an Android phone right now.
 
-So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **publish the app to the Play Store (Section 8)**. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
+So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **share the web address so people install it (Section 8)**. Publishing to the Play Store (also Section 8) can follow once your developer-account verification is done. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
 
 ---
 
@@ -35,7 +36,7 @@ Eco-Shop has three parts that all connect to one central server:
 
 **Money principle:** all customer money goes to the department first (cash, the department's UPI at delivery, or online later). The office then pays each farmer their share (default 90%). The dashboard's Reports page tracks every rupee and produces the farmer payout sheet.
 
-**Platform:** the app is Android only today. iPhone users cannot install it. A mobile-website version of the shop can be added later using the same server if needed.
+**Platform:** everyone can use Eco-Shop today by installing it from the web address on **both iPhone and Android** (Section 8). A dedicated Android app is also built and ready to publish to the Google Play Store; a dedicated iPhone (App Store) app is not built, but iPhone users get the full experience through the browser version.
 
 ---
 
@@ -96,6 +97,18 @@ No account exists yet, so create the first controller using environment variable
 4. Open your web address and sign in with that mobile number and password.
 5. For security, go back to **Environment** and delete `BOOTSTRAP_CONTROLLER_PASSWORD` after you have logged in successfully. (It will not reset an existing account, but there is no reason to keep the password there.)
 
+This first account is the **Primary Controller** (the office's main login).
+
+### Adding the other controller logins (Primary and Secondary)
+Once the Primary Controller is signed in, all other office logins are created from the dashboard, with no technical steps:
+
+1. In the dashboard sidebar, open **Controllers** (visible to the Primary Controller only).
+2. Click **+ Add controller**, enter the person's name, mobile number, a password you choose, and the role (**Secondary Controller** for a normal officer, or **Primary Controller** for another main officer).
+3. Give that person their mobile number and password. They sign in at the same web address.
+4. To change any controller's password (including your own), use **Reset password** on that row. To stop an account, use **Deactivate**.
+
+So: the **Primary Controller** login is the one you set in the environment variables above; the **Secondary Controller** login (and any others) are added from the **Controllers** page. There is no limit; the office manages its own staff logins.
+
 ---
 
 ## 6. Turn on photo storage
@@ -119,10 +132,11 @@ From now on every produce photo a farmer uploads is stored in your database and 
 
 Sign in at your web address, then:
 
-1. **Delivery areas:** add the real pincodes you deliver to, and remove the sample ones.
-2. **Reports, Department UPI:** enter the office UPI ID and payee name. This is the QR customers scan when they pay UPI at delivery.
-3. **Farmers:** add your farmer accounts (mobile number plus password). Farmers cannot register themselves. Customers register themselves from the app.
-4. **Catalogue:** check the sections, items and units, and add anything missing.
+1. **Controllers:** add your Secondary Controller(s) so other office staff can sign in (see Section 5).
+2. **Delivery areas:** add the real pincodes you deliver to, and remove the sample ones.
+3. **Reports, Department UPI:** enter the office UPI ID and payee name. This is the QR customers scan when they pay UPI at delivery.
+4. **Farmers:** add your farmer accounts (mobile number plus password). Farmers cannot register themselves. Customers register themselves from the app.
+5. **Catalogue:** check the sections, items and units, and add anything missing.
 
 At this point you are live for **Cash on Delivery** and **UPI at delivery** orders.
 
@@ -130,7 +144,23 @@ Your privacy policy is also live at your web address followed by `/privacy/`, fo
 
 ---
 
-## 8. The Android app (already built) and publishing it
+## 8. Getting Eco-Shop to people
+
+There are two ways people use Eco-Shop, and **both share the same server and the same accounts**. Someone who signs up in the browser version today can later install the Play Store app and log in with the same mobile number and password to find everything exactly as they left it. Nothing is lost in the switch.
+
+### Right now: install from the browser (iPhone and Android, no Play Store needed)
+Your live web address is already a full app that people can install to their phone's home screen. This works **today**, on **both iPhone and Android**, while the Play Store review is pending.
+
+Share your web address (`https://ecoshop-jxk1.onrender.com`) with customers and farmers, and tell them:
+
+- **On Android:** open the address in **Chrome**, then tap **Install** (the button on the screen, or Chrome's menu → "Install app").
+- **On iPhone:** open the address in **Safari**, tap the **Share** button, then **Add to Home Screen**.
+
+An Eco-Shop icon appears on their phone and opens full-screen like a normal app. Customers sign up and shop; farmers sign in with the login the office gave them. (The first action after a quiet spell may take up to a minute while the free server wakes.)
+
+This is the recommended way to launch immediately. The Play Store app below is the same thing, listed in the store, for later.
+
+### The Play Store app
 
 **The app is already built and signed by GymBuddy India.** You have two files:
 
