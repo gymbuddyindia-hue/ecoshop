@@ -84,7 +84,8 @@ cd backend
 .venv/Scripts/python manage.py test
 ```
 
-Currently **84 tests** covering auth, permissions, the listing lifecycle, checkout
+Currently **139 tests** covering auth, permissions (including session revocation
+on password reset), the listing lifecycle, listing on a farmer's behalf, checkout
 splitting, and the ledger's integrity.
 
 ---
@@ -121,6 +122,8 @@ Use a **controller** account (farmers/customers can't use the dashboard):
       view (soft delist).
 - [ ] As **Primary**, note the extra **Re-price** button on live listings
       (Secondary doesn't get override re-pricing).
+- [ ] **+ List for a farmer**: pick Ravi, an item, price and stock — it appears
+      Live, credited to Ravi with a "listed by" note.
 - [ ] **Inventory**: live stock summed by item.
 
 > Re-run `python manage.py seed_demo` anytime to restore a fresh pending listing.
