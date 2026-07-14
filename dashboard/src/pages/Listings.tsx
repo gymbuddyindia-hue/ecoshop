@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { CatalogueItem, Listing, ListingStatus } from '../lib/types'
+import type { CatalogueItem, Farmer, Listing, ListingStatus } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './listings.css'
 
@@ -30,6 +30,7 @@ export function Listings() {
   const [approving, setApproving] = useState<Listing | null>(null)
   const [pulling, setPulling] = useState<Listing | null>(null)
   const [addingDept, setAddingDept] = useState(false)
+  const [listingForFarmer, setListingForFarmer] = useState(false)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings'],
@@ -58,9 +59,14 @@ export function Listings() {
           <h1>Listings</h1>
           <p className="muted">Approve and price farmer produce, or pull a listing from sale.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setAddingDept(true)}>
-          + Add department item
-        </button>
+        <div className="head-actions">
+          <button className="btn btn-ghost" onClick={() => setListingForFarmer(true)}>
+            + List for a farmer
+          </button>
+          <button className="btn btn-primary" onClick={() => setAddingDept(true)}>
+            + Add department item
+          </button>
+        </div>
       </header>
 
       <div className="filter-row">
@@ -102,7 +108,14 @@ export function Listings() {
                   <div className="muted small">{l.section.replace(/-/g, ' ')}</div>
                   {l.description && <div className="muted small listing-desc">{l.description}</div>}
                 </td>
-                <td>{l.seller_name || `#${l.seller}`}</td>
+                <td>
+                  {l.seller_name || `#${l.seller}`}
+                  {l.listed_by && (
+                    <div className="muted small" title="Listed by a controller on the farmer's behalf">
+                      listed by {l.listed_by_name || 'office'}
+                    </div>
+                  )}
+                </td>
                 <td>₹{l.proposed_price}</td>
                 <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
                 <td>
@@ -161,7 +174,109 @@ export function Listings() {
       {addingDept && (
         <AddDepartmentItemModal onClose={() => setAddingDept(false)} onDone={refresh} />
       )}
+      {listingForFarmer && (
+        <ListForFarmerModal onClose={() => setListingForFarmer(false)} onDone={refresh} />
+      )}
     </div>
+  )
+}
+
+function ListForFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { data: farmers } = useQuery({
+    queryKey: ['farmers'],
+    queryFn: () => apiList<Farmer>('/api/farmers/'),
+  })
+  const { data: items } = useQuery({
+    queryKey: ['items'],
+    queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/'),
+  })
+  const [farmerId, setFarmerId] = useState<number | ''>('')
+  const [itemId, setItemId] = useState<number | ''>('')
+  const [price, setPrice] = useState('')
+  const [stock, setStock] = useState('')
+  const [description, setDescription] = useState('')
+
+  const selected = items?.find((it) => it.id === itemId)
+  const activeFarmers = (farmers ?? []).filter((f) => f.is_active)
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api('/api/listings/', {
+        method: 'POST',
+        body: {
+          catalogue_item: itemId,
+          unit: selected?.default_unit,
+          proposed_price: price,
+          stock_qty: stock,
+          description,
+          on_behalf_of: farmerId,
+        },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  return (
+    <Modal title="List produce for a farmer" onClose={onClose}>
+      <p className="muted">
+        For farmers who cannot use the app. The produce is sold as theirs and their share is paid
+        as usual; it goes live immediately at the price you set.
+      </p>
+      <label className="field">
+        <span>Farmer</span>
+        <select className="input" value={farmerId} onChange={(e) => setFarmerId(Number(e.target.value))}>
+          <option value="">Choose a farmer…</option>
+          {activeFarmers.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name || f.phone} ({f.phone})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Item</span>
+        <select className="input" value={itemId} onChange={(e) => setItemId(Number(e.target.value))}>
+          <option value="">Choose an item…</option>
+          {(items ?? []).map((it) => (
+            <option key={it.id} value={it.id}>
+              {it.name_en} ({it.section_name})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Price (₹)</span>
+        <input className="input" type="number" step="0.01" min="0" value={price}
+          onChange={(e) => setPrice(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Stock quantity</span>
+        <input className="input" type="number" step="0.01" min="0" value={stock}
+          onChange={(e) => setStock(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Description (optional)</span>
+        <textarea className="input" rows={2}
+          placeholder="How it is packed or delivered, variety, freshness…"
+          value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || !farmerId || !itemId || !price || !stock}
+        >
+          List for farmer
+        </button>
+      </div>
+    </Modal>
   )
 }
 

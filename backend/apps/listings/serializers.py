@@ -5,6 +5,8 @@ from __future__ import annotations
 from django.conf import settings
 from rest_framework import serializers
 
+from apps.accounts.models import User
+
 from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
 
 
@@ -47,6 +49,8 @@ class ListingSerializer(serializers.ModelSerializer):
     item_name = serializers.CharField(source="catalogue_item.name_en", read_only=True)
     section = serializers.CharField(source="catalogue_item.section.slug", read_only=True)
     seller_name = serializers.CharField(source="seller.name", read_only=True)
+    # Present only when a controller listed on the farmer's behalf.
+    listed_by_name = serializers.CharField(source="listed_by.name", read_only=True, default=None)
     unit_name = serializers.CharField(source="unit.name", read_only=True)
 
     class Meta:
@@ -58,6 +62,8 @@ class ListingSerializer(serializers.ModelSerializer):
             "section",
             "seller",
             "seller_name",
+            "listed_by",
+            "listed_by_name",
             "is_department",
             "unit",
             "unit_name",
@@ -94,7 +100,16 @@ class ListingWriteSerializer(serializers.ModelSerializer):
     """Create/update payload. Role-specific rules are applied in the view; this
     only exposes the fields a seller is allowed to set. Pricing approval and
     status transitions go through dedicated actions, never here.
+
+    on_behalf_of lets a controller list produce for a farmer who cannot use the
+    app (§3): the seller becomes that farmer, but the controller is the pricing
+    authority so the listing goes live immediately (handled in the view).
     """
+
+    # Write-only; a controller passes a farmer's id to list on their behalf.
+    on_behalf_of = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, write_only=True, allow_null=True
+    )
 
     class Meta:
         model = Listing
@@ -105,19 +120,43 @@ class ListingWriteSerializer(serializers.ModelSerializer):
             "stock_qty",
             "description",
             "is_department",
+            "on_behalf_of",
         ]
 
     def validate(self, attrs):
         item = attrs.get("catalogue_item") or getattr(self.instance, "catalogue_item", None)
         user = self.context["request"].user
         # Farmers may only list in farmer-allowed sections (§2) and never as a
-        # department listing.
+        # department listing or on someone else's behalf.
         if user.is_farmer:
             if item and not item.section.farmer_allowed:
                 raise serializers.ValidationError(
                     {"catalogue_item": "Farmers cannot list in this section."}
                 )
             attrs["is_department"] = False
+            attrs.pop("on_behalf_of", None)
+            return attrs
+
+        # Controller path: an on-behalf listing is a farmer's produce, so it may
+        # not also be flagged as department stock, and the target must be a farmer.
+        on_behalf_of = attrs.get("on_behalf_of")
+        if on_behalf_of is not None:
+            if attrs.get("is_department"):
+                raise serializers.ValidationError(
+                    {"on_behalf_of": "A department item cannot also be listed for a farmer."}
+                )
+            if not on_behalf_of.is_farmer:
+                raise serializers.ValidationError(
+                    {"on_behalf_of": "You can only list on behalf of a farmer."}
+                )
+            if not on_behalf_of.is_active:
+                raise serializers.ValidationError(
+                    {"on_behalf_of": "That farmer account is inactive."}
+                )
+            if item and not item.section.farmer_allowed:
+                raise serializers.ValidationError(
+                    {"catalogue_item": "Farmers cannot sell in this section."}
+                )
         return attrs
 
 

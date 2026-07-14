@@ -1,5 +1,11 @@
 @import './table-page.css';
 
+.head-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
 .filter-row {
   display: flex;
   gap: 0.4rem;
