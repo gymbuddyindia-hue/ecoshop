@@ -44,6 +44,9 @@ Keep your password private. If a staff member forgets it, another controller can
 ### Approve produce and set prices
 When a farmer lists an item, it appears under **Listings** as "Pending". Open it, set the final selling price, and approve it. It then becomes visible to customers. You can also reject an item, or pull an item from sale with a reason.
 
+### List produce for a farmer who cannot use the app
+Some older farmers may not be able to use the app to list their produce. The office can do it for them: on the **Listings** page, click **+ List for a farmer**, choose the farmer, the item, the price and the quantity. The item goes on sale straight away, and the sale is credited to that farmer just as if they had listed it themselves — their share is paid to them as normal. Farmers who *can* use the app still list for themselves; this is an extra help, not a replacement. (The separate **+ Add department item** button is for the office's own stock, not a farmer's.)
+
 ### Check photos
 Under **Photo checks**, you see photos farmers add to items that are already live. Approve a photo to show it to customers, or reject it. This keeps the produce photos trustworthy.
 
@@ -54,7 +57,7 @@ Under **Controllers**, the Primary Controller can add other office staff logins.
 Under **Farmers**, add a new farmer account (their mobile number and a password), or deactivate one. Farmers cannot register themselves, so you control who can sell. Customers register themselves from the app.
 
 ### Help with forgotten passwords
-Under **Farmers** or **Customers**, find the person and reset their password for them.
+Under **Farmers** or **Customers**, find the person and reset their password for them. Resetting a password also signs that person out on every device, so if an account is ever being misused, a reset is the quickest way to stop it. The same login can be used on more than one device at the same time, which is perfectly normal.
 
 ### Set your delivery areas
 Under **Delivery areas**, list the pincodes you deliver to. Customers outside these areas cannot place an order.

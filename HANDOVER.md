@@ -109,6 +109,16 @@ Once the Primary Controller is signed in, all other office logins are created fr
 
 So: the **Primary Controller** login is the one you set in the environment variables above; the **Secondary Controller** login (and any others) are added from the **Controllers** page. There is no limit; the office manages its own staff logins.
 
+### If you are ever locked out of the main office login
+
+If there is another working Primary Controller, the simplest fix is to have them reset your password from the **Controllers** page. If **no** office login works at all (for example the only password was forgotten), recover it from Render with no technical tools:
+
+1. On the `ecoshop` service, open the **Environment** tab.
+2. Make sure `BOOTSTRAP_CONTROLLER_PHONE` is the office number and `BOOTSTRAP_CONTROLLER_PASSWORD` is the new password you want, then add one more variable: `BOOTSTRAP_CONTROLLER_RESET` = `1`.
+3. Click **Save Changes** and wait for the redeploy to show **Live**. During that deploy the office login's password is reset to the value above.
+4. Sign in with the office number and that new password.
+5. **Important:** go back and **delete** `BOOTSTRAP_CONTROLLER_RESET` (leaving it on would reset the password again on every future update).
+
 ---
 
 ## 6. Turn on photo storage
@@ -200,9 +210,10 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 - **Database backups:** your Render Postgres database has automatic backups. Confirm they are enabled and know how to restore. This database is all your data (including photos), so protect it.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
-- **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident.
+- **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
+- **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer) — this is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
 - **Keep private:** the signing key (`.jks`) and `keystore.properties`, all values in the Render Environment tab, and the database credentials. Anyone with these can impersonate or damage the service.
-- **Forgot password:** there is no email or SMS reset (by design). A controller resets any farmer's or customer's password from the dashboard.
+- **Forgot password:** there is no email or SMS reset (by design). A controller resets any farmer's or customer's password from the dashboard. If you are ever locked out of the *main office login itself*, see the recovery note at the end of Section 5.
 
 ---
 
@@ -222,7 +233,7 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 All from the dashboard at your web address:
 
-- **Listings and Photo checks:** approve farmer produce and set the final price; approve photos farmers add to live listings; pull a listing from sale with a reason.
+- **Listings and Photo checks:** approve farmer produce and set the final price; **list produce for a farmer** who cannot use the app themselves (use the "+ List for a farmer" button, choose the farmer, item, price and stock — it goes on sale immediately and the sale is credited to that farmer, exactly as if they had listed it); add the office's own stock with "+ Add department item"; approve photos farmers add to live listings; pull a listing from sale with a reason. Farmers can still list for themselves; the office listing on their behalf is an extra help, not a replacement.
 - **Farmers and Customers:** add or deactivate farmer accounts; reset a password for anyone who forgot theirs.
 - **Delivery areas:** manage which pincodes you deliver to.
 - **Inventory:** see total live stock per item across farmers.
@@ -234,7 +245,7 @@ Farmers use the app to list produce, add photos, see orders assigned to them, sh
 
 ## 12. Limitations and support
 
-- Android only (no iPhone app yet).
+- No dedicated iPhone (App Store) app yet. iPhone users get the full experience through the browser install (Section 8); only the Google Play Store listing is Android-specific.
 - Online card or UPI prepayment needs the developer step in Section 10; cash and UPI at delivery work now.
 - Initial setup, the app build, and Razorpay need a technical person; everything else is done from the dashboard.
 
