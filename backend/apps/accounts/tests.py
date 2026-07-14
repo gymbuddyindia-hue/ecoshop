@@ -131,6 +131,26 @@ class FarmerManagementTests(APITestCase):
         farmer.refresh_from_db()
         self.assertTrue(farmer.check_password("new456"))
 
+    def test_reset_password_revokes_other_sessions(self):
+        """A reset assumes the old password is compromised, so any device already
+        logged in (its refresh token) must be signed out (§ security)."""
+        from rest_framework_simplejwt.exceptions import TokenError
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        farmer = User.objects.create_user(phone="9876500007", role=Role.FARMER, password="old123")
+        # Simulate the farmer already logged in on a device.
+        refresh = RefreshToken.for_user(farmer)
+
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("farmer-reset-password", args=[farmer.id]), {"password": "new456"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        # The old refresh token is now blacklisted: reusing it raises.
+        with self.assertRaises(TokenError):
+            refresh.check_blacklist()
+
     def test_duplicate_phone_rejected(self):
         User.objects.create_user(phone="9876500006", role=Role.FARMER, password="pw1234")
         self.client.force_authenticate(self.primary)

@@ -52,9 +52,14 @@ class Command(BaseCommand):
 
         user.set_password(password)
         user.save(update_fields=["password"])
+        # Old password assumed compromised: sign out any other logged-in devices.
+        from apps.accounts.sessions import revoke_all_sessions
+
+        revoked = revoke_all_sessions(user)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Reset password for {user.get_role_display()} {user.name or user.phone}. "
+                f"Signed out {revoked} active session(s). "
                 "They can sign in to the dashboard with the new password."
             )
         )
