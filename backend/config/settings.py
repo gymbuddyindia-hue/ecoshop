@@ -82,6 +82,8 @@ MIDDLEWARE = [
     # in production (no separate web server needed). Must sit right after
     # SecurityMiddleware.
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Content-Security-Policy response header (production only).
+    "config.middleware.ContentSecurityPolicyMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
