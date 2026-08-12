@@ -17,8 +17,8 @@ GymBuddy India has already completed the technical setup. As of this guide:
 - **The privacy policy is live** at **`https://ecoshop-jxk1.onrender.com/privacy/`**.
 - **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8) — no Play Store needed. This is the fastest way to launch.
 - **The Android app is also built and signed**, ready to publish to the Play Store when you are. You have two files:
-  - **`Eco-Shop-v0.1.aab`** the file you upload to the Google Play Store.
-  - **`Eco-Shop-v0.1.apk`** an installable copy for testing on an Android phone right now.
+  - **`Eco-Shop-v0.2.aab`** the file you upload to the Google Play Store.
+  - **`Eco-Shop-v0.2.apk`** an installable copy for testing on an Android phone right now.
 
 So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **share the web address so people install it (Section 8)**. Publishing to the Play Store (also Section 8) can follow once your developer-account verification is done. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
 
@@ -191,13 +191,13 @@ This is the recommended way to launch immediately. The Play Store app below is t
 
 **The app is already built and signed by GymBuddy India.** You have two files:
 
-- **`Eco-Shop-v0.1.aab`** the file you upload to the Google Play Store.
-- **`Eco-Shop-v0.1.apk`** an installable copy to test on an Android phone before publishing.
+- **`Eco-Shop-v0.2.aab`** the file you upload to the Google Play Store.
+- **`Eco-Shop-v0.2.apk`** an installable copy to test on an Android phone before publishing.
 
 Both are already set to talk to your live server. You do **not** need any developer tools to publish; only a Google Play Console account.
 
 ### A. Test it on a phone first (recommended)
-1. Copy `Eco-Shop-v0.1.apk` to an Android phone.
+1. Copy `Eco-Shop-v0.2.apk` to an Android phone.
 2. Tap it and allow "install from unknown sources" if asked.
 3. Open the app and create a customer account (sign up with a mobile number). That confirms the app is talking to your live server. The first action after a quiet spell may take up to a minute while the free server wakes; this is normal.
 4. To see products, add a department item (or a farmer's listing) from the dashboard, then browse in the app.
@@ -207,7 +207,7 @@ Both are already set to talk to your live server. You do **not** need any develo
 2. Click **Create app** and fill in the listing: app name (Eco-Shop), short and full description, app icon, screenshots, and category.
 3. Provide the **privacy policy URL**: `https://ecoshop-jxk1.onrender.com/privacy/`.
 4. Complete the **Data safety** and **Content rating** questionnaires (the app collects names, mobile numbers and delivery addresses, which you declare here).
-5. Upload **`Eco-Shop-v0.1.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
+5. Upload **`Eco-Shop-v0.2.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
 6. Start with **Internal testing** to try it on a few office phones, then move to **Production** and submit for review. The first review usually takes a few days.
 
 > If filling in the Play Console listing is uncomfortable without technical help, GymBuddy India can do the upload for you, either from your account (add gymbuddyindia@gmail.com as a user in Play Console) or by publishing on your behalf.
@@ -219,7 +219,7 @@ To build a new version (for example after a change, or to point at a custom doma
 ```
 gradlew bundleRelease -PapiBaseUrl=https://ecoshop-jxk1.onrender.com/
 ```
-This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 1, versionName 0.1).
+This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 2, versionName 0.2).
 
 ---
 
@@ -227,12 +227,20 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 - **Database backups (important, please read).** The database on Neon holds **everything**: logins, farmers, the catalogue, every order, the money ledger, and the produce photos. Free database plans do **not** include the kind of automatic backups you can rely on, so treat backups as your job, not the provider's.
   - Neon keeps a short **history** that lets you restore the database to an earlier point in time (typically only the last day or so on the free plan). That protects you from a mistake noticed quickly. It does not protect you from losing the account.
-  - **Take your own copy at least monthly**, and always before any big change. On a computer with PostgreSQL tools installed, run this with your Neon connection string, and keep the file somewhere safe (office computer plus a cloud drive):
+  - **Take your own copy at least monthly**, and always before any big change. A ready-made script does this for you. In the project folder, right-click `scripts\backup-database.ps1` and choose **Run with PowerShell**, or from a PowerShell window:
     ```
-    pg_dump "YOUR_NEON_CONNECTION_STRING" > ecoshop-backup-YYYY-MM-DD.sql
+    cd scripts
+    .\backup-database.ps1
     ```
-  - To restore into a fresh database: `psql "NEW_CONNECTION_STRING" < ecoshop-backup-YYYY-MM-DD.sql`
-  - If the office has no one comfortable running these, ask your technical helper to do it monthly, or upgrade to a paid database plan that includes managed backups.
+    It asks for the connection string (the same value as `DATABASE_URL` in Render), hides it as you paste, and writes `ecoshop-backup-YYYY-MM-DD.sql`. To save straight to a cloud-synced folder, use `.\backup-database.ps1 -OutputFolder "D:\OneDrive\EcoShopBackups"`.
+  - If it says the backup **FAILED**, do not treat the file as a backup. Fix the problem and run it again.
+  - **Keep at least one copy off this computer** (cloud drive or external disk). A backup sitting only on the machine that dies is not a backup.
+  - **The backup tool:** the script needs `pg_dump`, which is included with pgAdmin 4. It is already installed on the office computer used for setup. On a new computer, install it with `winget install --id PostgreSQL.pgAdmin`, then run `.\backup-database.ps1 -Check` to confirm the tool is found.
+  - **To restore** into a fresh, empty Neon database:
+    ```
+    psql "NEW_CONNECTION_STRING" -f ecoshop-backup-YYYY-MM-DD.sql
+    ```
+    (`psql.exe` sits in the same folder as `pg_dump.exe`.) Then set `DATABASE_URL` in Render to the new database and redeploy.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
 - **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
 - **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer) — this is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
