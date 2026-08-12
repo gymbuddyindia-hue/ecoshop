@@ -3,20 +3,36 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiList } from '../lib/api'
 import { useCart } from './cart'
+import { availableWhole, checkQuantity, shortfallMessage } from './stock'
 import type { Listing } from '../lib/types'
 
 export function Section() {
   const { slug = '' } = useParams()
   const nav = useNavigate()
-  const { add } = useCart()
+  const { lines, add, setQty } = useCart()
   const [added, setAdded] = useState<string>('')
+  const [limit, setLimit] = useState<string>('')
+  const [checking, setChecking] = useState<number | null>(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings', slug],
     queryFn: () => apiList<Listing>(`/api/listings/?section=${encodeURIComponent(slug)}`),
   })
 
-  function onAdd(listing: Listing) {
+  async function onAdd(listing: Listing) {
+    const inCart = lines.find((l) => l.listing.id === listing.id)?.qty ?? 0
+    setChecking(listing.id)
+    // The shop shows no stock figure, so this is where the customer finds out —
+    // and only if what they now want is more than is left.
+    const check = await checkQuantity(listing.id, inCart + 1)
+    setChecking(null)
+    if (check && !check.ok) {
+      setQty(listing.id, availableWhole(check))
+      setAdded('')
+      setLimit(shortfallMessage(listing.item_name, check))
+      return
+    }
+    setLimit('')
     add(listing)
     setAdded(listing.item_name)
     window.setTimeout(() => setAdded(''), 1600)
@@ -57,7 +73,11 @@ export function Section() {
                 {l.description && <div className="desc">{l.description}</div>}
               </div>
               <div className="add-col">
-                <button className="btn btn-primary btn-sm" onClick={() => onAdd(l)}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onAdd(l)}
+                  disabled={checking === l.id}
+                >
                   Add
                 </button>
               </div>
@@ -69,7 +89,20 @@ export function Section() {
         )}
       </main>
 
-      {added && (
+      {limit && (
+        <div className="action-bar">
+          <span style={{ flex: 1 }}>{limit}</span>
+          <button
+            className="btn btn-ghost btn-sm"
+            style={{ flex: '0 0 auto' }}
+            onClick={() => setLimit('')}
+          >
+            OK
+          </button>
+        </div>
+      )}
+
+      {!limit && added && (
         <div className="action-bar" style={{ justifyContent: 'center' }}>
           <span>Added {added} to cart</span>
           <button className="btn btn-primary" onClick={() => nav('/cart')}>

@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError, apiList } from '../lib/api'
+import { api, ApiError, apiList, apiUpload } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Farmer, Listing, ListingStatus } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './listings.css'
+
+const MAX_PHOTOS = 5
 
 const FILTERS: { value: ListingStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -29,6 +31,7 @@ export function Listings() {
   const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
   const [approving, setApproving] = useState<Listing | null>(null)
   const [pulling, setPulling] = useState<Listing | null>(null)
+  const [managingPhotos, setManagingPhotos] = useState<Listing | null>(null)
   const [addingDept, setAddingDept] = useState(false)
   const [listingForFarmer, setListingForFarmer] = useState(false)
 
@@ -90,6 +93,7 @@ export function Listings() {
               <th>Proposed</th>
               <th>Approved</th>
               <th>Stock</th>
+              <th>Photos</th>
               <th>Status</th>
               <th aria-label="Actions"></th>
             </tr>
@@ -120,6 +124,20 @@ export function Listings() {
                 <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
                 <td>
                   {l.stock_qty} {l.unit_name}
+                </td>
+                <td>
+                  <button
+                    className="photo-cell"
+                    onClick={() => setManagingPhotos(l)}
+                    title={`Add or remove photos for ${l.item_name}`}
+                  >
+                    {l.photos.slice(0, 3).map((p) => (
+                      <img key={p.id} src={p.image} alt="" className="photo-mini" />
+                    ))}
+                    <span className="photo-count">
+                      {l.photos.length === 0 ? '+ Add photos' : `${l.photos.length}/${MAX_PHOTOS}`}
+                    </span>
+                  </button>
                 </td>
                 <td>
                   <span className={`pill pill-${l.status}`}>{statusLabel(l.status)}</span>
@@ -156,7 +174,7 @@ export function Listings() {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="empty">
+                <td colSpan={8} className="empty">
                   No listings in this view.
                 </td>
               </tr>
@@ -171,17 +189,39 @@ export function Listings() {
       {pulling && (
         <PullModal listing={pulling} onClose={() => setPulling(null)} onDone={refresh} />
       )}
+      {managingPhotos && (
+        <PhotosModal
+          listing={managingPhotos}
+          onClose={() => setManagingPhotos(null)}
+          onDone={refresh}
+        />
+      )}
       {addingDept && (
-        <AddDepartmentItemModal onClose={() => setAddingDept(false)} onDone={refresh} />
+        <AddDepartmentItemModal
+          onClose={() => setAddingDept(false)}
+          onDone={refresh}
+          onCreated={setManagingPhotos}
+        />
       )}
       {listingForFarmer && (
-        <ListForFarmerModal onClose={() => setListingForFarmer(false)} onDone={refresh} />
+        <ListForFarmerModal
+          onClose={() => setListingForFarmer(false)}
+          onDone={refresh}
+          onCreated={setManagingPhotos}
+        />
       )}
     </div>
   )
 }
 
-function ListForFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+interface CreateModalProps {
+  onClose: () => void
+  onDone: () => void
+  /** Hands the freshly created listing back so the photo dialog can open on it. */
+  onCreated: (listing: Listing) => void
+}
+
+function ListForFarmerModal({ onClose, onDone, onCreated }: CreateModalProps) {
   const { data: farmers } = useQuery({
     queryKey: ['farmers'],
     queryFn: () => apiList<Farmer>('/api/farmers/'),
@@ -201,7 +241,7 @@ function ListForFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: 
 
   const mutation = useMutation({
     mutationFn: () =>
-      api('/api/listings/', {
+      api<Listing>('/api/listings/', {
         method: 'POST',
         body: {
           catalogue_item: itemId,
@@ -212,9 +252,12 @@ function ListForFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: 
           on_behalf_of: farmerId,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (listing) => {
       onDone()
       onClose()
+      // Straight into the photo dialog: a listing without photos sells badly,
+      // and the farmer may have handed the produce photos to the office.
+      onCreated(listing)
     },
   })
   const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
@@ -280,7 +323,7 @@ function ListForFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: 
   )
 }
 
-function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function AddDepartmentItemModal({ onClose, onDone, onCreated }: CreateModalProps) {
   const { data: items } = useQuery({
     queryKey: ['items'],
     queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/'),
@@ -294,7 +337,7 @@ function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDo
 
   const mutation = useMutation({
     mutationFn: () =>
-      api('/api/listings/', {
+      api<Listing>('/api/listings/', {
         method: 'POST',
         body: {
           catalogue_item: itemId,
@@ -305,9 +348,10 @@ function AddDepartmentItemModal({ onClose, onDone }: { onClose: () => void; onDo
           is_department: true,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (listing) => {
       onDone()
       onClose()
+      onCreated(listing)
     },
   })
   const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
@@ -366,6 +410,137 @@ interface DialogProps {
   listing: Listing
   onClose: () => void
   onDone: () => void
+}
+
+/**
+ * Photo manager for any listing — the office's own department stock, produce it
+ * listed for a farmer, or a farmer's own listing whose photos are poor or
+ * missing. A controller's upload is trusted, so it is visible to customers at
+ * once; a farmer's upload on a live listing arrives here pending and can be
+ * approved or removed in place.
+ */
+function PhotosModal({ listing, onClose, onDone }: DialogProps) {
+  const qc = useQueryClient()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
+
+  // Re-read the one listing so the grid updates per upload without refetching
+  // the whole table; the row we were opened from seeds it, so there is no flash.
+  const { data: fresh } = useQuery({
+    queryKey: ['listing', listing.id],
+    queryFn: () => api<Listing>(`/api/listings/${listing.id}/`),
+    initialData: listing,
+  })
+  const photos = fresh?.photos ?? []
+  const full = photos.length >= MAX_PHOTOS
+
+  const reload = async () => {
+    await qc.invalidateQueries({ queryKey: ['listing', listing.id] })
+    qc.invalidateQueries({ queryKey: ['pending-photos'] })
+    onDone()
+  }
+
+  async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length === 0) return
+    setError('')
+    setUploading(true)
+    // Sequential, so the server's per-listing cap is applied to a known count
+    // and a rejected file does not lose the ones already accepted.
+    let room = MAX_PHOTOS - photos.length
+    try {
+      for (const file of files) {
+        if (room === 0) {
+          setError(`Only ${MAX_PHOTOS} photos per listing. The rest were not added.`)
+          break
+        }
+        const form = new FormData()
+        form.append('image', file)
+        await apiUpload(`/api/listings/${listing.id}/photos/`, form)
+        room -= 1
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Upload failed. Please try again.')
+    } finally {
+      setUploading(false)
+      await reload()
+    }
+  }
+
+  const approve = useMutation({
+    mutationFn: (photoId: number) =>
+      api(`/api/listings/${listing.id}/photos/${photoId}/approve/`, { method: 'POST' }),
+    onSuccess: reload,
+  })
+
+  // The reject endpoint deletes the photo row and its file, which is exactly
+  // what "remove" means here — it is not limited to unverified photos.
+  const remove = useMutation({
+    mutationFn: (photoId: number) =>
+      api(`/api/listings/${listing.id}/photos/${photoId}/reject/`, { method: 'POST' }),
+    onSuccess: reload,
+  })
+
+  const busy = uploading || approve.isPending || remove.isPending
+
+  return (
+    <Modal title={`Photos — ${listing.item_name}`} onClose={onClose}>
+      <p className="muted">
+        {listing.is_department
+          ? 'Department stock. Photos you add are shown to customers straight away.'
+          : `Sold by ${listing.seller_name || `#${listing.seller}`}. Photos you add are shown to customers straight away.`}
+      </p>
+
+      {photos.length === 0 ? (
+        <p className="muted">No photos yet. Up to {MAX_PHOTOS} clear photos of the produce.</p>
+      ) : (
+        <div className="photo-manage-grid">
+          {photos.map((p) => (
+            <figure className="photo-manage" key={p.id}>
+              <img src={p.image} alt="" />
+              {!p.is_approved && <span className="pill pill-pending">pending</span>}
+              <div className="photo-manage-actions">
+                {!p.is_approved && (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => approve.mutate(p.id)}
+                    disabled={busy}
+                  >
+                    Approve
+                  </button>
+                )}
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => remove.mutate(p.id)}
+                  disabled={busy}
+                >
+                  Remove
+                </button>
+              </div>
+            </figure>
+          ))}
+        </div>
+      )}
+
+      {error && <div className="login-error">{error}</div>}
+
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Done
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy || full}
+        >
+          {uploading ? 'Uploading…' : full ? 'Photo limit reached' : 'Add photos'}
+        </button>
+      </div>
+    </Modal>
+  )
 }
 
 function ApproveModal({ listing, onClose, onDone }: DialogProps) {

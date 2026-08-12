@@ -9,6 +9,8 @@ import com.ecoshop.farmer.data.CustomerOrder
 import com.ecoshop.farmer.data.Listing
 import com.ecoshop.farmer.data.Network
 import com.ecoshop.farmer.data.NewAddress
+import com.ecoshop.farmer.data.QuantityCheck
+import com.ecoshop.farmer.data.QuantityCheckRequest
 import com.ecoshop.farmer.data.Section
 import com.ecoshop.farmer.data.ServiceableArea
 import com.ecoshop.farmer.data.userMessage
@@ -45,22 +47,74 @@ class CustomerViewModel : ViewModel() {
     private val _cart = MutableStateFlow<List<CartLine>>(emptyList())
     val cart: StateFlow<List<CartLine>> = _cart.asStateFlow()
 
-    fun addToCart(listing: Listing, qty: Int = 1) {
-        val existing = _cart.value.firstOrNull { it.listing.id == listing.id }
-        _cart.value = if (existing == null) {
-            _cart.value + CartLine(listing, qty)
-        } else {
-            _cart.value.map {
-                if (it.listing.id == listing.id) it.copy(qty = it.qty + qty) else it
-            }
+    /**
+     * Put [qty] more in the cart and say what happened.
+     *
+     * The shop never shows remaining stock, so the customer only hears about it
+     * here: if what they now want is more than is left, the line is capped at
+     * what is available and the message names that quantity. A failed check
+     * never blocks the add — checkout re-validates under a row lock.
+     */
+    suspend fun addToCart(listing: Listing, qty: Int = 1): String {
+        val wanted = qtyInCart(listing.id) + qty
+        val check = checkAvailable(listing.id, wanted)
+        if (check != null && !check.ok) {
+            setQtyLocal(listing.id, availableWhole(check))
+            return shortfallMessage(listing.item_name, check)
         }
+        setQtyLocal(listing.id, wanted, listing)
+        return "Added ${listing.item_name} to cart"
     }
 
-    fun setQty(listingId: Int, qty: Int) {
-        _cart.value = if (qty <= 0) {
-            _cart.value.filterNot { it.listing.id == listingId }
-        } else {
-            _cart.value.map { if (it.listing.id == listingId) it.copy(qty = qty) else it }
+    /** Change a cart line to [qty], capped at what is left. Returns a message to
+     *  show only when the cap bites; null when the change went through as asked. */
+    suspend fun setQty(listingId: Int, qty: Int): String? {
+        if (qty <= 0) {
+            setQtyLocal(listingId, 0)
+            return null
+        }
+        val line = _cart.value.firstOrNull { it.listing.id == listingId } ?: return null
+        // Only an increase can run past the stock; a decrease always fits.
+        if (qty > line.qty) {
+            val check = checkAvailable(listingId, qty)
+            if (check != null && !check.ok) {
+                setQtyLocal(listingId, availableWhole(check))
+                return shortfallMessage(line.listing.item_name, check)
+            }
+        }
+        setQtyLocal(listingId, qty)
+        return null
+    }
+
+    private suspend fun checkAvailable(listingId: Int, qty: Int): QuantityCheck? = try {
+        Network.api.checkQuantity(listingId, QuantityCheckRequest(qty.toString()))
+    } catch (e: Exception) {
+        null // Offline or server hiccup: let the add through, checkout decides.
+    }
+
+    /** Cart quantities are whole units, so round a fractional remainder down —
+     *  offering 2 of something with 2.5 left is safe; 3 would fail at checkout. */
+    private fun availableWhole(check: QuantityCheck): Int =
+        (check.available_qty?.toDoubleOrNull() ?: 0.0).toInt()
+
+    private fun shortfallMessage(itemName: String, check: QuantityCheck): String {
+        val left = check.available_qty?.toDoubleOrNull() ?: 0.0
+        if (left <= 0) return "$itemName has just sold out."
+        val amount = if (left % 1.0 == 0.0) left.toInt().toString() else left.toString()
+        val whole = availableWhole(check)
+        val tail = if (whole > 0) " Your cart now has $whole." else ""
+        return "Only $amount ${check.unit_name} of $itemName left.$tail"
+    }
+
+    private fun qtyInCart(listingId: Int): Int =
+        _cart.value.firstOrNull { it.listing.id == listingId }?.qty ?: 0
+
+    private fun setQtyLocal(listingId: Int, qty: Int, listing: Listing? = null) {
+        val existing = _cart.value.firstOrNull { it.listing.id == listingId }
+        _cart.value = when {
+            qty <= 0 -> _cart.value.filterNot { it.listing.id == listingId }
+            existing == null && listing != null -> _cart.value + CartLine(listing, qty)
+            else -> _cart.value.map { if (it.listing.id == listingId) it.copy(qty = qty) else it }
         }
     }
 

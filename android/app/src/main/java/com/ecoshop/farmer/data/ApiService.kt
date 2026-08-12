@@ -54,6 +54,9 @@ interface ApiService {
     @GET("api/orders/serviceable-areas/")
     suspend fun serviceableAreas(): Page<ServiceableArea>
 
+    @POST("api/listings/{id}/check-quantity/")
+    suspend fun checkQuantity(@Path("id") id: Int, @Body body: QuantityCheckRequest): QuantityCheck
+
     @GET("api/listings/price-hint/")
     suspend fun priceHint(@Query("catalogue_item") itemId: Int): PriceHint
 

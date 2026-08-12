@@ -116,7 +116,7 @@ fun ListingDetailScreen(vm: AppViewModel, listingId: Int, onBack: () -> Unit) {
             val priceLabel = if (listing.approved_price != null) "Selling at" else "Proposed"
             Text("$priceLabel Rs $price", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Stock ${listing.stock_qty} ${listing.unit_name}  -  ${listing.status.replace('_', ' ')}",
+                "Stock ${listing.stock_qty ?: "-"} ${listing.unit_name}  -  ${listing.status.replace('_', ' ')}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

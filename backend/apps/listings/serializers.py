@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.conf import settings
 from rest_framework import serializers
 
@@ -46,6 +48,7 @@ class ListingSerializer(serializers.ModelSerializer):
     """Read representation, with nested photos and friendly labels."""
 
     photos = serializers.SerializerMethodField()
+    stock_qty = serializers.SerializerMethodField()
     item_name = serializers.CharField(source="catalogue_item.name_en", read_only=True)
     section = serializers.CharField(source="catalogue_item.section.slug", read_only=True)
     seller_name = serializers.CharField(source="seller.name", read_only=True)
@@ -79,17 +82,30 @@ class ListingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_photos(self, obj: Listing):
-        """Customers only ever see verified photos. The owning farmer and
-        controllers see every photo (so a farmer can tell a pending upload is
-        still under review)."""
+    def _sees_private_fields(self, obj: Listing) -> bool:
+        """Controllers and the seller themselves see the full record; a customer
+        sees only what a shopfront should show."""
         request = self.context.get("request")
         user = getattr(request, "user", None)
-        can_see_all = bool(
+        return bool(
             user
             and user.is_authenticated
             and (user.is_controller or obj.seller_id == user.id)
         )
+
+    def get_stock_qty(self, obj: Listing):
+        """Remaining stock is not customer-facing (§4): it exposes how much a
+        farmer is holding and turns the shop into a scarcity race. The seller and
+        the office see the real figure; a customer learns the number only at the
+        point it limits their own purchase, through the check-quantity action.
+        """
+        return str(obj.stock_qty) if self._sees_private_fields(obj) else None
+
+    def get_photos(self, obj: Listing):
+        """Customers only ever see verified photos. The owning farmer and
+        controllers see every photo (so a farmer can tell a pending upload is
+        still under review)."""
+        can_see_all = self._sees_private_fields(obj)
         photos = obj.photos.all()
         if not can_see_all:
             photos = [p for p in photos if p.is_approved]
@@ -176,6 +192,14 @@ class ApproveSerializer(serializers.Serializer):
         # Default to the farmer's proposed price if no override is supplied.
         attrs.setdefault("approved_price", listing.proposed_price)
         return attrs
+
+
+class QuantityCheckSerializer(serializers.Serializer):
+    """A shopper asking whether they can buy this much of a listing (§4)."""
+
+    qty = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+    )
 
 
 class PullSerializer(serializers.Serializer):
