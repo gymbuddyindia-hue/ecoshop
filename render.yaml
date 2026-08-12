@@ -1,11 +1,17 @@
 # Render Blueprint: one web service (Django serving the API + the built
-# dashboard same-origin) plus a managed Postgres database. Deploy by pointing
-# Render at this repo (New + > Blueprint). Gives a free
-# https://<name>.onrender.com URL — your launch domain until you attach a
-# custom one.
+# dashboard same-origin). Deploy by pointing Render at this repo
+# (New + > Blueprint). Gives a free https://<name>.onrender.com URL — your
+# launch domain until you attach a custom one.
+#
+# DATABASE: hosted on Neon (neon.tech), NOT on Render. Render's free Postgres
+# expires 30 days after creation and is then deleted, which took the service
+# down once already. Neon's free tier does not expire. Paste the Neon connection
+# string into DATABASE_URL in the Render dashboard (see HANDOVER.md §4).
 #
 # Photos need object storage (Render disks are ephemeral): set the STORAGE_*
 # vars below to an S3-compatible bucket (Cloudflare R2 free tier works).
+# Without them photos are stored as rows in the database, which fills a free
+# Postgres quota quickly.
 services:
   - type: web
     name: ecoshop
@@ -23,10 +29,11 @@ services:
         generateValue: true          # Render generates a strong secret
       - key: DJANGO_NUM_PROXIES
         value: "1"                   # Render terminates TLS in front of us
+      # Neon connection string, pasted in the Render dashboard. Use Neon's
+      # DIRECT (unpooled) string: Django keeps persistent connections
+      # (conn_max_age) and the pooled endpoint needs extra settings.
       - key: DATABASE_URL
-        fromDatabase:
-          name: ecoshop-db
-          property: connectionString
+        sync: false
       # --- Fill these in the Render dashboard (object storage for photos) ---
       - key: STORAGE_BUCKET
         sync: false
@@ -40,6 +47,6 @@ services:
       - key: REDIS_URL
         sync: false
 
-databases:
-  - name: ecoshop-db
-    plan: free
+# No `databases:` block on purpose. The database lives on Neon so that it cannot
+# expire; Render only runs the web service. Do not add a free Render Postgres
+# back here — it is deleted 30 days after creation.
