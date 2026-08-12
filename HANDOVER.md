@@ -227,12 +227,8 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 - **Database backups (important, please read).** The database on Neon holds **everything**: logins, farmers, the catalogue, every order, the money ledger, and the produce photos. Free database plans do **not** include the kind of automatic backups you can rely on, so treat backups as your job, not the provider's.
   - Neon keeps a short **history** that lets you restore the database to an earlier point in time (typically only the last day or so on the free plan). That protects you from a mistake noticed quickly. It does not protect you from losing the account.
-  - **Take your own copy at least monthly**, and always before any big change. A ready-made script does this for you. In the project folder, right-click `scripts\backup-database.ps1` and choose **Run with PowerShell**, or from a PowerShell window:
-    ```
-    cd scripts
-    .\backup-database.ps1
-    ```
-    It asks for the connection string (the same value as `DATABASE_URL` in Render), hides it as you paste, and writes `ecoshop-backup-YYYY-MM-DD.sql`. To save straight to a cloud-synced folder, use `.\backup-database.ps1 -OutputFolder "D:\OneDrive\EcoShopBackups"`.
+  - **Take your own copy at least monthly**, and always before any big change. To do it: open the project's `scripts` folder and **double-click `Backup Database.cmd`**. A black window opens and asks for the connection string. Paste in the same value as `DATABASE_URL` in Render (nothing appears on screen as you paste, which is normal) and press Enter. When it says **Backup complete**, the file `ecoshop-backup-YYYY-MM-DD.sql` is sitting in that same folder. Press any key to close.
+  - Advanced: from a PowerShell window you can run `.\backup-database.ps1 -OutputFolder "D:\OneDrive\EcoShopBackups"` to save straight into a cloud-synced folder.
   - If it says the backup **FAILED**, do not treat the file as a backup. Fix the problem and run it again.
   - **Keep at least one copy off this computer** (cloud drive or external disk). A backup sitting only on the machine that dies is not a backup.
   - **The backup tool:** the script needs `pg_dump`, which is included with pgAdmin 4. It is already installed on the office computer used for setup. On a new computer, install it with `winget install --id PostgreSQL.pgAdmin`, then run `.\backup-database.ps1 -Check` to confirm the tool is found.
