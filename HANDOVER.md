@@ -60,21 +60,34 @@ You need a technical helper only for the initial setup, the app build, and Razor
 
 - **GitHub** holds the code (the repository is `SNF1/ecoshop`).
 - **Render** (render.com) runs the server and dashboard, and gives a free web address.
+- **Neon** (neon.tech) holds the database (all your data). Free, and it does not expire.
 - **Google Play Console** (one-time fee of about US$25) to publish the Android app.
 - A **domain name** is optional. Render gives a free address like `https://ecoshop-jxk1.onrender.com` that is fine for launch. Buy a custom name later only if you want a prettier address.
+- **Cloudflare R2** (optional but recommended) for produce photos. Free, and it keeps the database small. See Section 6.
 
-No payment card is required for the server or photo storage with the setup in this guide.
+No payment card is required for this setup.
+
+> **Why the database is on Neon and not on Render.** Render's free database is deleted 30 days after it is created, whichever way you use it. That happened once during setup and took the site down. Neon's free database has no such expiry. **Never move the database back to a free Render Postgres.**
 
 ---
 
 ## 4. Deploy the server and dashboard (Render)
 
+### First, create the database (Neon)
+
+1. Sign up at **neon.tech** (free, no card) and create a project named `ecoshop`.
+2. On the project dashboard, copy the **connection string**. Choose the **direct** connection string, not the pooled one (Django keeps long-lived connections and the pooled endpoint needs extra configuration). It looks like `postgresql://user:password@ep-something.aws.neon.tech/dbname?sslmode=require`.
+3. Keep that string safe; you paste it into Render in the next part. Anyone holding it can read all your data.
+
+### Then, deploy the server and dashboard (Render)
+
 1. Sign in to **render.com** using the GitHub account (this lets Render read the code).
 2. Click **New +** then **Blueprint**.
 3. Choose the `SNF1/ecoshop` repository. If it is not listed, click to configure GitHub access and grant Render access to that repository.
-4. Render reads the included setup file and prepares a **web service** plus a free **Postgres database** automatically. It generates the security key and turns off debug mode for you.
-5. Click **Apply** (or **Create Services**) and wait for the first build to finish (a few minutes) until the service shows **Live**.
-6. At the top of the service page you will see your web address, for example `https://ecoshop-jxk1.onrender.com`. Opening it shows the dashboard login page. The dashboard works at this address with no separate website needed.
+4. Render reads the included setup file and prepares the **web service**. It generates the security key and turns off debug mode for you. It does **not** create a database, on purpose (see Section 3).
+5. When asked for the values marked "sync: false", paste your Neon connection string into **`DATABASE_URL`**. (You can also add it afterwards on the service's **Environment** tab; the service will not work until it is set.)
+6. Click **Apply** (or **Create Services**) and wait for the first build to finish (a few minutes) until the service shows **Live**. The first build creates all the database tables in Neon automatically.
+7. At the top of the service page you will see your web address, for example `https://ecoshop-jxk1.onrender.com`. Opening it shows the dashboard login page. The dashboard works at this address with no separate website needed.
 
 > Free tier note: the free server sleeps after about 15 minutes of no use, so the first request after idle takes around 30 to 50 seconds to wake. This is fine for a pilot. Upgrade the Render service to the cheapest paid tier when you want it always instant.
 
@@ -134,7 +147,11 @@ So that produce photos survive server updates, store them in the database (no ex
 
 3. Click **Save Changes** and wait for the redeploy to be **Live**.
 
-From now on every produce photo a farmer uploads is stored in your database and survives all future updates. This is ideal for a pilot. If Eco-Shop grows very large, a developer can switch to dedicated photo storage later (the code already supports it).
+From now on every produce photo a farmer uploads is stored in your database and survives all future updates. This is the simplest option and is fine to launch with.
+
+> **Watch the space.** Free database plans are small (in the region of half a gigabyte). Because photos are stored inside the database, a few hundred farmer photos can fill it, and then new uploads start failing. Check your usage on the Neon dashboard now and then.
+>
+> **The lasting fix (free, recommended once you are past the first weeks):** move photos to Cloudflare R2, which has far more free space and keeps the database small and quick to back up. Create a free R2 bucket at cloudflare.com, then on the Render **Environment** tab set `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` and `STORAGE_ENDPOINT`, and remove `USE_DB_FILE_STORAGE`. The code already supports this; no new development is needed. Photos uploaded before the switch stay in the database and keep working.
 
 ---
 
@@ -208,7 +225,14 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 ## 9. Maintenance, backups and security
 
-- **Database backups:** your Render Postgres database has automatic backups. Confirm they are enabled and know how to restore. This database is all your data (including photos), so protect it.
+- **Database backups (important, please read).** The database on Neon holds **everything**: logins, farmers, the catalogue, every order, the money ledger, and the produce photos. Free database plans do **not** include the kind of automatic backups you can rely on, so treat backups as your job, not the provider's.
+  - Neon keeps a short **history** that lets you restore the database to an earlier point in time (typically only the last day or so on the free plan). That protects you from a mistake noticed quickly. It does not protect you from losing the account.
+  - **Take your own copy at least monthly**, and always before any big change. On a computer with PostgreSQL tools installed, run this with your Neon connection string, and keep the file somewhere safe (office computer plus a cloud drive):
+    ```
+    pg_dump "YOUR_NEON_CONNECTION_STRING" > ecoshop-backup-YYYY-MM-DD.sql
+    ```
+  - To restore into a fresh database: `psql "NEW_CONNECTION_STRING" < ecoshop-backup-YYYY-MM-DD.sql`
+  - If the office has no one comfortable running these, ask your technical helper to do it monthly, or upgrade to a paid database plan that includes managed backups.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
 - **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
 - **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer) — this is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
