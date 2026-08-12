@@ -125,7 +125,7 @@ private fun ListingCard(listing: Listing, onClick: () -> Unit) {
         val price = listing.approved_price ?: listing.proposed_price
         val priceLabel = if (listing.approved_price != null) "Selling at" else "Proposed"
         Text(
-            "$priceLabel Rs $price  |  Stock ${listing.stock_qty} ${listing.unit_name}",
+            "$priceLabel Rs $price  |  Stock ${listing.stock_qty ?: "-"} ${listing.unit_name}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

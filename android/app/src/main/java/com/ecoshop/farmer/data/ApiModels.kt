@@ -71,7 +71,10 @@ data class Listing(
     val seller_name: String = "",
     val proposed_price: String,
     val approved_price: String? = null,
-    val stock_qty: String,
+    // Null for customers: remaining stock is not shown in the shop. The seller
+    // and the office get the real figure; a customer learns it only through
+    // checkQuantity, and only when it limits their own order.
+    val stock_qty: String? = null,
     val description: String = "",
     val status: String,
     val unit_name: String = "",
@@ -86,6 +89,19 @@ data class NewListing(
     val proposed_price: String,
     val stock_qty: String,
     val description: String = "",
+)
+
+@Serializable
+data class QuantityCheckRequest(val qty: String)
+
+/** Server's answer to "can I buy this much?". available_qty is present only
+ *  when the answer is no — that is the one case the customer needs the number. */
+@Serializable
+data class QuantityCheck(
+    val listing: Int,
+    val ok: Boolean,
+    val unit_name: String = "",
+    val available_qty: String? = null,
 )
 
 @Serializable

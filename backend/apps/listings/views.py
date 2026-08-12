@@ -28,6 +28,7 @@ from .serializers import (
     ListingWriteSerializer,
     PendingPhotoSerializer,
     PullSerializer,
+    QuantityCheckSerializer,
 )
 
 CONTROLLER_ACTIONS = {
@@ -61,6 +62,10 @@ class ListingPermission(BasePermission):
         user = request.user
         if user.is_controller:
             return True
+        if view.action == "check_quantity":
+            # Any shopper may ask about a listing on sale — it is a question
+            # about their own basket, not a write.
+            return obj.status == ListingStatus.LIVE or obj.seller_id == user.id
         if request.method in SAFE_METHODS:
             # Farmers see their own; everyone else only live listings.
             if user.is_farmer:
@@ -140,6 +145,37 @@ class ListingViewSet(viewsets.ModelViewSet):
         else:
             serializer.save(seller=user, status=ListingStatus.PENDING)
 
+    @action(detail=True, methods=["post"], url_path="check-quantity")
+    def check_quantity(self, request, pk=None):
+        """Answer one question for a shopper: can I buy this much?
+
+        Remaining stock is hidden from customers, so this is the only path that
+        reveals the number — and only when the quantity they asked for exceeds
+        what is left, which is the moment they need it (§4). Advisory only:
+        checkout re-checks under a row lock, which is what actually prevents
+        overselling.
+        """
+        listing = self.get_object()
+        serializer = QuantityCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        qty = serializer.validated_data["qty"]
+
+        available = (
+            listing.stock_qty if listing.status == ListingStatus.LIVE else Decimal("0")
+        )
+        ok = qty <= available
+        # Quantities go out as strings, as everywhere else in this API — a bare
+        # Decimal would render as a JSON number and break strict clients.
+        data = {
+            "listing": listing.id,
+            "qty": str(qty),
+            "ok": ok,
+            "unit_name": listing.unit.name,
+        }
+        if not ok:
+            data["available_qty"] = str(available)
+        return Response(data)
+
     # --- Controller lifecycle actions (§5) ---
 
     @action(detail=True, methods=["post"])
@@ -150,14 +186,18 @@ class ListingViewSet(viewsets.ModelViewSet):
         listing.approved_price = serializer.validated_data["approved_price"]
         listing.status = ListingStatus.LIVE
         listing.save(update_fields=["approved_price", "status", "updated_at"])
-        return Response(ListingSerializer(listing).data)
+        return Response(
+            ListingSerializer(listing, context=self.get_serializer_context()).data
+        )
 
     @action(detail=True, methods=["post"])
     def reject(self, request, pk=None):
         listing = self.get_object()
         listing.status = ListingStatus.REJECTED
         listing.save(update_fields=["status", "updated_at"])
-        return Response(ListingSerializer(listing).data)
+        return Response(
+            ListingSerializer(listing, context=self.get_serializer_context()).data
+        )
 
     @action(detail=True, methods=["post"])
     def pull(self, request, pk=None):
@@ -172,7 +212,9 @@ class ListingViewSet(viewsets.ModelViewSet):
         listing.status = ListingStatus.PULLED
         listing.pull_reason = serializer.validated_data["reason"]
         listing.save(update_fields=["status", "pull_reason", "updated_at"])
-        return Response(ListingSerializer(listing).data)
+        return Response(
+            ListingSerializer(listing, context=self.get_serializer_context()).data
+        )
 
     @action(detail=False, methods=["get"])
     def inventory(self, request):

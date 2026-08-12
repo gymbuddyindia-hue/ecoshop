@@ -353,6 +353,103 @@ class PriceHintTests(ListingFixtureMixin, APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class StockVisibilityTests(ListingFixtureMixin, APITestCase):
+    """Remaining stock is not shopfront information (§4). A customer learns the
+    number only when it caps their own order, through check-quantity."""
+
+    def setUp(self):
+        super().setUp()
+        self.listing = self.make_listing(
+            status_=ListingStatus.LIVE, approved="40.00", stock="3"
+        )
+
+    def _detail(self):
+        return self.client.get(reverse("listings:listing-detail", args=[self.listing.id]))
+
+    def test_customer_does_not_see_stock(self):
+        self.client.force_authenticate(self.customer)
+        self.assertIsNone(self._detail().data["stock_qty"])
+
+    def test_seller_sees_own_stock(self):
+        self.client.force_authenticate(self.farmer)
+        self.assertEqual(Decimal(self._detail().data["stock_qty"]), Decimal("3"))
+
+    def test_controller_sees_stock(self):
+        self.client.force_authenticate(self.secondary)
+        self.assertEqual(Decimal(self._detail().data["stock_qty"]), Decimal("3"))
+
+    def test_other_farmer_does_not_see_stock(self):
+        self.client.force_authenticate(self.other_farmer)
+        self.assertIsNone(self._detail().data["stock_qty"])
+
+    def test_approve_response_keeps_stock_for_the_controller(self):
+        """The lifecycle actions answer with the full record — they are only ever
+        called by a controller."""
+        pending = self.make_listing(stock="7")
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-approve", args=[pending.id]),
+            {"approved_price": "40.00"},
+        )
+        self.assertEqual(Decimal(resp.data["stock_qty"]), Decimal("7"))
+
+
+class CheckQuantityTests(ListingFixtureMixin, APITestCase):
+    def setUp(self):
+        super().setUp()
+        self.listing = self.make_listing(
+            status_=ListingStatus.LIVE, approved="40.00", stock="3"
+        )
+        self.url = reverse("listings:listing-check-quantity", args=[self.listing.id])
+
+    def test_quantity_within_stock_is_ok_and_reveals_nothing(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(self.url, {"qty": "2"})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data["ok"])
+        self.assertNotIn("available_qty", resp.data)
+
+    def test_quantities_are_serialised_as_strings(self):
+        """Strict clients (the Android app) parse these as strings, as they do
+        every other quantity in this API."""
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(self.url, {"qty": "5"})
+        self.assertIsInstance(resp.data["qty"], str)
+        self.assertIsInstance(resp.data["available_qty"], str)
+
+    def test_quantity_over_stock_returns_what_is_left(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(self.url, {"qty": "5"})
+        self.assertFalse(resp.data["ok"])
+        self.assertEqual(Decimal(resp.data["available_qty"]), Decimal("3"))
+        self.assertEqual(resp.data["unit_name"], "Kg")
+
+    def test_exact_stock_is_ok(self):
+        self.client.force_authenticate(self.customer)
+        self.assertTrue(self.client.post(self.url, {"qty": "3"}).data["ok"])
+
+    def test_zero_quantity_is_rejected(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(self.url, {"qty": "0"})
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_pulled_listing_has_nothing_available(self):
+        pulled = self.make_listing(status_=ListingStatus.PULLED, stock="9")
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(
+            reverse("listings:listing-check-quantity", args=[pulled.id]), {"qty": "1"}
+        )
+        # A customer's queryset holds live listings only, so the listing is simply
+        # not there; either way they cannot add it and learn no stock figure.
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_anonymous_cannot_check(self):
+        resp = self.client.post(self.url, {"qty": "1"})
+        self.assertIn(
+            resp.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
+        )
+
+
 class ListingPhotoTests(ListingFixtureMixin, APITestCase):
     def test_owner_can_add_photo(self):
         listing = self.make_listing()
@@ -364,6 +461,43 @@ class ListingPhotoTests(ListingFixtureMixin, APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(listing.photos.count(), 1)
+
+    def test_controller_can_add_photo_to_farmer_listing(self):
+        """The office attaches photos from the dashboard for farmers who cannot,
+        including on a farmer's live listing. A controller is trusted, so the
+        photo is visible to customers at once with no verification pass."""
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(listing.photos.get().is_approved)
+
+    def test_controller_can_remove_an_approved_photo(self):
+        """Reject is the removal path the dashboard uses for any photo, not only
+        unverified ones — a controller can clear a bad photo off a live listing."""
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        photo = listing.photos.create(image="listings/x/p.png", is_approved=True)
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-reject-photo", args=[listing.id, photo.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(listing.photos.count(), 0)
+
+    def test_customer_cannot_add_photo(self):
+        listing = self.make_listing(status_=ListingStatus.LIVE, approved="40.00")
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(
+            reverse("listings:listing-add-photo", args=[listing.id]),
+            {"image": make_image()},
+            format="multipart",
+        )
+        self.assertIn(resp.status_code, (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND))
+        self.assertEqual(listing.photos.count(), 0)
 
     def test_non_owner_farmer_cannot_add_photo(self):
         listing = self.make_listing(seller=self.farmer)

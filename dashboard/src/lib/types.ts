@@ -83,13 +83,26 @@ export interface Listing {
   unit_name: string
   proposed_price: string
   approved_price: string | null
-  stock_qty: string
+  // Null for customers: remaining stock is never shown in the shop. The seller
+  // and the office get the real figure; a customer learns it only via
+  // checkQuantity, and only when it caps their own order.
+  stock_qty: string | null
   description: string
   status: ListingStatus
   pull_reason: string
   photos: ListingPhoto[]
   created_at: string
   updated_at: string
+}
+
+/** Server's answer to "can I buy this much?". available_qty comes back only when
+ *  the answer is no — the one case where the customer needs the number. */
+export interface QuantityCheck {
+  listing: number
+  qty: string
+  ok: boolean
+  unit_name: string
+  available_qty?: string
 }
 
 export interface Farmer {

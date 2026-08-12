@@ -94,8 +94,7 @@ fun SectionListingsScreen(cvm: CustomerViewModel, slug: String, onBack: () -> Un
                 ) {
                     items(listings) { listing ->
                         ProductCard(listing) {
-                            cvm.addToCart(listing)
-                            scope.launch { snackbar.showMessage("Added ${listing.item_name} to cart") }
+                            scope.launch { snackbar.showMessage(cvm.addToCart(listing)) }
                         }
                     }
                 }

@@ -1,9 +1,28 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCart, priceOf } from './cart'
+import { availableWhole, checkQuantity, shortfallMessage } from './stock'
+import type { Listing } from '../lib/types'
 
 export function Cart() {
   const nav = useNavigate()
   const { lines, setQty, total } = useCart()
+  const [limit, setLimit] = useState('')
+  const [busy, setBusy] = useState<number | null>(null)
+
+  /** Only an increase can run past the stock, so only it needs the server. */
+  async function onMore(listing: Listing, qty: number) {
+    setBusy(listing.id)
+    const check = await checkQuantity(listing.id, qty)
+    setBusy(null)
+    if (check && !check.ok) {
+      setQty(listing.id, availableWhole(check))
+      setLimit(shortfallMessage(listing.item_name, check))
+      return
+    }
+    setLimit('')
+    setQty(listing.id, qty)
+  }
 
   return (
     <div className="shop">
@@ -33,11 +52,21 @@ export function Cart() {
                   </div>
                 </div>
                 <div className="stepper">
-                  <button onClick={() => setQty(listing.id, qty - 1)} aria-label="Less">
+                  <button
+                    onClick={() => {
+                      setLimit('')
+                      setQty(listing.id, qty - 1)
+                    }}
+                    aria-label="Less"
+                  >
                     −
                   </button>
                   <span>{qty}</span>
-                  <button onClick={() => setQty(listing.id, qty + 1)} aria-label="More">
+                  <button
+                    onClick={() => onMore(listing, qty + 1)}
+                    disabled={busy === listing.id}
+                    aria-label="More"
+                  >
                     +
                   </button>
                 </div>
@@ -46,6 +75,8 @@ export function Cart() {
                 </strong>
               </div>
             ))}
+
+            {limit && <p className="notice" style={{ marginTop: '0.8rem' }}>{limit}</p>}
 
             <div className="summary-row total" style={{ marginTop: '1rem' }}>
               <span>Total</span>
