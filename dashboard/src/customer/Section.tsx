@@ -59,19 +59,25 @@ export function Section() {
           const price = l.approved_price ?? l.proposed_price
           return (
             <div className="product" key={l.id}>
-              {photo ? (
-                <img className="thumb" src={photo} alt={l.item_name} />
-              ) : (
-                <div className="thumb placeholder">No photo</div>
-              )}
-              <div className="info">
-                <h3>{l.item_name}</h3>
-                <div className="price">
-                  ₹{price} <span className="muted">/ {l.unit_name}</span>
+              <button
+                className="product-open"
+                onClick={() => nav(`/product/${l.id}`)}
+                aria-label={`Open ${l.item_name}`}
+              >
+                {photo ? (
+                  <img className="thumb" src={photo} alt={l.item_name} />
+                ) : (
+                  <div className="thumb placeholder">No photo</div>
+                )}
+                <div className="info">
+                  <h3>{l.item_name}</h3>
+                  <div className="price">
+                    ₹{price} <span className="muted">/ {l.unit_name}</span>
+                  </div>
+                  <div className="muted">Sold by {l.seller_name}</div>
+                  {l.description && <div className="desc">{l.description}</div>}
                 </div>
-                <div className="muted">Sold by {l.seller_name}</div>
-                {l.description && <div className="desc">{l.description}</div>}
-              </div>
+              </button>
               <div className="add-col">
                 <button
                   className="btn btn-primary btn-sm"

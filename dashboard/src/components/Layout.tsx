@@ -1,5 +1,6 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { NewOrderFlash, NotificationBell } from './NotificationBell'
 import './layout.css'
 
 interface NavItem {
@@ -10,6 +11,7 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
+  { to: '/orders', label: 'Orders', icon: '🧾' },
   { to: '/listings', label: 'Listings', icon: '🧺' },
   { to: '/photo-checks', label: 'Photo checks', icon: '📷' },
   { to: '/inventory', label: 'Inventory', icon: '📦' },
@@ -23,6 +25,7 @@ const NAV: NavItem[] = [
 
 export function Layout() {
   const { user, logout } = useAuth()
+  const navigate = useNavigate()
   const nav = NAV.filter((item) => !item.primaryOnly || user?.role === 'primary')
 
   return (
@@ -65,6 +68,11 @@ export function Layout() {
         <header className="topbar">
           <div />
           <div className="user-chip">
+            <NotificationBell
+              orderHref="/orders"
+              onOpenOrder={navigate}
+              showPreference
+            />
             <div className="user-meta">
               <strong>{user?.name || user?.phone}</strong>
               <span className="muted">{user?.role_display}</span>
@@ -74,6 +82,7 @@ export function Layout() {
             </button>
           </div>
         </header>
+        <NewOrderFlash />
 
         <main className="content">
           <Outlet />

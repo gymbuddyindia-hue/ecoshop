@@ -486,7 +486,7 @@ function PhotosModal({ listing, onClose, onDone }: DialogProps) {
   const busy = uploading || approve.isPending || remove.isPending
 
   return (
-    <Modal title={`Photos — ${listing.item_name}`} onClose={onClose}>
+    <Modal title={`Photos: ${listing.item_name}`} onClose={onClose}>
       <p className="muted">
         {listing.is_department
           ? 'Department stock. Photos you add are shown to customers straight away.'

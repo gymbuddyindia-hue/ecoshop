@@ -15,17 +15,20 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .models import CONTROLLER_ROLES, Role, User
 from .permissions import IsController, IsPrimaryController
 from .sessions import revoke_all_sessions
 from .serializers import (
+    ChangePasswordSerializer,
     ControllerSerializer,
     ControllerWriteSerializer,
     CustomerSignupSerializer,
     FarmerSerializer,
     FarmerWriteSerializer,
+    ProfileUpdateSerializer,
     SetPasswordSerializer,
     UserSerializer,
 )
@@ -221,11 +224,52 @@ class CustomerViewSet(
         return Response({"detail": "Password updated."})
 
 
-class MeView(generics.RetrieveAPIView):
-    """Return the authenticated user's own profile."""
+class MeView(generics.RetrieveUpdateAPIView):
+    """The authenticated user's own profile.
 
-    serializer_class = UserSerializer
+    GET returns it; PATCH lets them correct their name from the account screen.
+    The mobile number is not editable here (see ProfileUpdateSerializer).
+    """
+
     permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_serializer_class(self):
+        return ProfileUpdateSerializer if self.request.method == "PATCH" else UserSerializer
 
     def get_object(self):
         return self.request.user
+
+
+class ChangePasswordView(generics.GenericAPIView):
+    """A user changing their own password.
+
+    Every other device is signed out, because from here we must assume the old
+    password may be known to someone else. This device is kept signed in: a fresh
+    token pair is minted after the revocation, so the person who just proved they
+    know the current password is not the one thrown out.
+    """
+
+    serializer_class = ChangePasswordSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        revoke_all_sessions(user)
+        logger.info("password changed by user id=%s role=%s", user.id, user.role)
+
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "detail": "Password updated. Other devices have been signed out.",
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+            }
+        )

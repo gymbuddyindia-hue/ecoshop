@@ -220,6 +220,177 @@ class OrderVisibilityTests(OrderFixtureMixin, APITestCase):
         resp = self.client.get(reverse("orders:order-list"))
         self.assertEqual(len(resp.data["results"]), 1)
 
+    def test_controller_order_list_carries_who_to_contact(self):
+        """The dashboard order list has to name the customer and give the office
+        a number to ring; an id alone is no use at the counter."""
+        self._place_order()
+        self.client.force_authenticate(self.primary)
+        order = self.client.get(reverse("orders:order-list")).data["results"][0]
+        self.assertEqual(order["customer_name"], "Asha")
+        self.assertEqual(order["customer_phone"], "9000000004")
+        self.assertEqual(order["address_detail"]["line"], "House 1")
+
+    def test_controller_sees_each_sellers_slice_of_an_order(self):
+        """One order split across two farmers must show both slices, so the
+        office can see who owes which delivery."""
+        self._place_order()
+        self.client.force_authenticate(self.primary)
+        order = self.client.get(reverse("orders:order-list")).data["results"][0]
+        sellers = sorted(f["seller_name"] for f in order["fulfilments"])
+        self.assertEqual(sellers, ["Ravi", "Suma"])
+
+    def test_farmer_does_not_see_the_order_list(self):
+        """Farmers get their own slices from /fulfilments/, never the full orders
+        endpoint, which would expose other sellers' business."""
+        self._place_order()
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.get(reverse("orders:order-list"))
+        self.assertEqual(len(resp.data["results"]), 0)
+
+
+class AddressBookTests(OrderFixtureMixin, APITestCase):
+    """A customer keeps several delivery addresses and picks one per order. One
+    is the default, so checkout opens on the right one without them choosing."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.customer)
+
+    def _add(self, label="Work", pincode="676301"):
+        return self.client.post(
+            reverse("orders:address-list"),
+            {"label": label, "line": f"{label} building", "pincode": pincode, "phone": "9000000004"},
+        )
+
+    def test_first_address_becomes_the_default(self):
+        """self.address from the fixture predates the flag, so start clean."""
+        Address.objects.filter(customer=self.customer).delete()
+        resp = self._add(label="Home")
+        self.assertTrue(resp.data["is_default"])
+
+    def test_later_addresses_do_not_steal_the_default(self):
+        Address.objects.filter(customer=self.customer).delete()
+        self._add(label="Home")
+        second = self._add(label="Work")
+        self.assertFalse(second.data["is_default"])
+
+    def test_customer_can_change_the_default(self):
+        Address.objects.filter(customer=self.customer).delete()
+        home = self._add(label="Home").data
+        work = self._add(label="Work").data
+        resp = self.client.post(reverse("orders:address-set-default", args=[work["id"]]))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(Address.objects.get(pk=work["id"]).is_default)
+        self.assertFalse(Address.objects.get(pk=home["id"]).is_default)
+
+    def test_only_one_default_survives(self):
+        Address.objects.filter(customer=self.customer).delete()
+        ids = [self._add(label=f"A{i}").data["id"] for i in range(3)]
+        for address_id in ids:
+            self.client.post(reverse("orders:address-set-default", args=[address_id]))
+        self.assertEqual(
+            Address.objects.filter(customer=self.customer, is_default=True).count(), 1
+        )
+
+    def test_default_first_in_the_list(self):
+        """The order the checkout dropdown renders in."""
+        Address.objects.filter(customer=self.customer).delete()
+        self._add(label="Home")
+        work = self._add(label="Work").data
+        self.client.post(reverse("orders:address-set-default", args=[work["id"]]))
+        listed = self.client.get(reverse("orders:address-list")).data["results"]
+        self.assertEqual(listed[0]["id"], work["id"])
+
+    def test_deleting_the_default_promotes_another(self):
+        """A customer with addresses must never be left without a default, or
+        checkout would open on nothing."""
+        Address.objects.filter(customer=self.customer).delete()
+        home = self._add(label="Home").data
+        self._add(label="Work")
+        self.client.delete(reverse("orders:address-detail", args=[home["id"]]))
+        self.assertEqual(
+            Address.objects.filter(customer=self.customer, is_default=True).count(), 1
+        )
+
+    def test_deleting_the_last_address_is_fine(self):
+        Address.objects.filter(customer=self.customer).delete()
+        only = self._add(label="Home").data
+        resp = self.client.delete(reverse("orders:address-detail", args=[only["id"]]))
+        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(Address.objects.filter(customer=self.customer).count(), 0)
+
+    def test_removing_an_address_used_by_an_order_does_not_error(self):
+        """Order.address is PROTECTed, so a plain delete would raise a database
+        error in the customer's face. The most ordinary thing a customer can do
+        must not produce a crash page."""
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        resp = self.client.delete(
+            reverse("orders:address-detail", args=[self.address.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_an_ordered_to_address_is_archived_not_destroyed(self):
+        """Where an order was delivered is a record the department keeps."""
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        self.client.delete(reverse("orders:address-detail", args=[self.address.id]))
+        self.address.refresh_from_db()
+        self.assertTrue(self.address.is_archived)
+
+    def test_an_archived_address_disappears_from_the_address_book(self):
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        self.client.delete(reverse("orders:address-detail", args=[self.address.id]))
+        listed = self.client.get(reverse("orders:address-list")).data["results"]
+        self.assertEqual(listed, [])
+
+    def test_the_order_still_shows_where_it_went(self):
+        order = self.client.post(
+            reverse("orders:order-list"), self.checkout_payload(), format="json"
+        ).data
+        self.client.delete(reverse("orders:address-detail", args=[self.address.id]))
+        again = self.client.get(reverse("orders:order-detail", args=[order["id"]])).data
+        self.assertEqual(again["address_detail"]["line"], "House 1")
+
+    def test_an_unused_address_is_really_deleted(self):
+        """Nothing references it, so there is no reason to keep clutter."""
+        spare = self._add(label="Spare").data
+        self.client.delete(reverse("orders:address-detail", args=[spare["id"]]))
+        self.assertFalse(Address.objects.filter(pk=spare["id"]).exists())
+
+    def test_archiving_the_default_promotes_a_live_address(self):
+        other = self._add(label="Second").data
+        self.client.post(reverse("orders:address-set-default", args=[self.address.id]))
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        self.client.delete(reverse("orders:address-detail", args=[self.address.id]))
+        self.assertTrue(Address.objects.get(pk=other["id"]).is_default)
+        self.address.refresh_from_db()
+        self.assertFalse(self.address.is_default)
+
+    def test_an_archived_address_cannot_be_made_default_again(self):
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        self.client.delete(reverse("orders:address-detail", args=[self.address.id]))
+        resp = self.client.post(
+            reverse("orders:address-set-default", args=[self.address.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_cannot_touch_another_customers_address(self):
+        theirs = Address.objects.create(
+            customer=self.other_customer, label="Home", line="Far away",
+            pincode="676301", phone="9000000005",
+        )
+        resp = self.client.post(reverse("orders:address-set-default", args=[theirs.id]))
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_is_default_cannot_be_set_by_writing_the_field(self):
+        """Going through set-default is what keeps a single default true."""
+        Address.objects.filter(customer=self.customer).delete()
+        self._add(label="Home")
+        second = self._add(label="Work").data
+        self.client.patch(
+            reverse("orders:address-detail", args=[second["id"]]), {"is_default": True}
+        )
+        self.assertFalse(Address.objects.get(pk=second["id"]).is_default)
+
 
 class FulfilmentTests(OrderFixtureMixin, APITestCase):
     def setUp(self):
@@ -313,3 +484,4 @@ class ServiceabilityTests(OrderFixtureMixin, APITestCase):
             {"pincode": "676555", "place_name": "New area"},
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+

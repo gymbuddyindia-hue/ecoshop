@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from './lib/auth'
 import { signup as apiSignup, ApiError } from './lib/api'
 import { InstallHint } from './customer/InstallHint'
+import { PasswordInput } from './components/PasswordInput'
 import './customer/customer.css'
 
 export function Welcome() {
@@ -58,12 +59,10 @@ export function Welcome() {
 
         <label className="field">
           <span>Password</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+          <PasswordInput
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={setPassword}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             required
           />
         </label>

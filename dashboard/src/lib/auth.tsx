@@ -7,6 +7,8 @@ interface AuthContextValue {
   loading: boolean
   login: (phone: string, password: string) => Promise<void>
   logout: () => void
+  /** Re-read the profile, so a name changed in Account updates everywhere. */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -37,8 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }
 
+  async function refreshUser(): Promise<void> {
+    setUser(await api<User>('/api/auth/me/'))
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

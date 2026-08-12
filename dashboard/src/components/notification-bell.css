@@ -1,0 +1,142 @@
+.bell-wrap {
+  position: relative;
+}
+
+.bell-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: 1.05rem;
+  line-height: 1;
+  transition: border-color var(--duration) var(--ease), background var(--duration) var(--ease);
+}
+.bell-btn:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.bell-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.bell-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: min(340px, calc(100vw - 2rem));
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bell-list {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.bell-empty {
+  padding: 1.5rem 0.85rem;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.bell-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.bell-item:hover {
+  background: var(--color-surface-2);
+}
+/* Unread carries a left bar rather than a colour wash, so the text stays as
+   readable as the rest. */
+.bell-item.is-unread {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.bell-item-title {
+  font-weight: 600;
+}
+.bell-item.is-unread .bell-item-title {
+  color: var(--color-accent);
+}
+.bell-item-body {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.bell-item-time {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.bell-pref {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  font-size: var(--text-sm);
+}
+
+/* Transient banner for something that arrived while the screen was open. */
+.new-flash {
+  position: fixed;
+  left: 50%;
+  top: 1rem;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  animation: flash-in var(--duration) var(--ease);
+}
+
+@keyframes flash-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}

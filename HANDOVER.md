@@ -15,7 +15,7 @@ GymBuddy India has already completed the technical setup. As of this guide:
 - **The server and dashboard are live** at **`https://ecoshop-jxk1.onrender.com`**.
 - **Photo storage is on** (photos are saved in the database and survive updates).
 - **The privacy policy is live** at **`https://ecoshop-jxk1.onrender.com/privacy/`**.
-- **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8) — no Play Store needed. This is the fastest way to launch.
+- **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8), with no Play Store needed. This is the fastest way to launch.
 - **The Android app is also built and signed**, ready to publish to the Play Store when you are. You have two files:
   - **`Eco-Shop-v0.2.aab`** the file you upload to the Google Play Store.
   - **`Eco-Shop-v0.2.apk`** an installable copy for testing on an Android phone right now.
@@ -239,7 +239,7 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
     (`psql.exe` sits in the same folder as `pg_dump.exe`.) Then set `DATABASE_URL` in Render to the new database and redeploy.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
 - **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
-- **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer) — this is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
+- **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer). This is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
 - **Keep private:** the signing key (`.jks`) and `keystore.properties`, all values in the Render Environment tab, and the database credentials. Anyone with these can impersonate or damage the service.
 - **Forgot password:** there is no email or SMS reset (by design). A controller resets any farmer's or customer's password from the dashboard. If you are ever locked out of the *main office login itself*, see the recovery note at the end of Section 5.
 
@@ -261,7 +261,7 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 
 All from the dashboard at your web address:
 
-- **Listings and Photo checks:** approve farmer produce and set the final price; **list produce for a farmer** who cannot use the app themselves (use the "+ List for a farmer" button, choose the farmer, item, price and stock — it goes on sale immediately and the sale is credited to that farmer, exactly as if they had listed it); add the office's own stock with "+ Add department item"; approve photos farmers add to live listings; pull a listing from sale with a reason. Farmers can still list for themselves; the office listing on their behalf is an extra help, not a replacement.
+- **Listings and Photo checks:** approve farmer produce and set the final price; **list produce for a farmer** who cannot use the app themselves (use the "+ List for a farmer" button, choose the farmer, item, price and stock, and it goes on sale immediately and the sale is credited to that farmer, exactly as if they had listed it); add the office's own stock with "+ Add department item"; approve photos farmers add to live listings; pull a listing from sale with a reason. Farmers can still list for themselves; the office listing on their behalf is an extra help, not a replacement.
 - **Farmers and Customers:** add or deactivate farmer accounts; reset a password for anyone who forgot theirs.
 - **Delivery areas:** manage which pincodes you deliver to.
 - **Inventory:** see total live stock per item across farmers.

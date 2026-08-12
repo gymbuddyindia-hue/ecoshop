@@ -92,6 +92,25 @@
   margin-bottom: 0.7rem;
   box-shadow: var(--shadow-sm);
 }
+/* Photo and details are one button: tapping anywhere but Add opens the product
+   page, the way a shopping app is expected to behave. */
+.product-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.product-open:hover .info h3 {
+  text-decoration: underline;
+}
+
 .product .thumb {
   width: 76px;
   height: 76px;
@@ -132,6 +151,23 @@
 .product .add-col {
   display: flex;
   align-items: center;
+}
+
+/* Right-hand side of an app header: bell plus sign out. */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Full text of the address picked in the checkout dropdown, so the customer can
+   check the details before placing the order. */
+.chosen-address {
+  background: var(--color-surface-2);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.7rem;
+  margin-top: -0.4rem;
+  font-size: var(--text-sm);
 }
 
 /* Quantity stepper */
@@ -179,15 +215,20 @@
   font-weight: 700;
 }
 
-/* Sticky bottom action bar */
+/* Sticky bottom action bar.
+
+   Every screen that uses one also has the tab bar, which is fixed to the bottom
+   and painted later, so this sits directly above it rather than underneath it
+   where it would be invisible. */
 .action-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 5;
   max-width: 640px;
   margin: 0 auto;
-  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+  padding: 0.7rem 1rem;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   display: flex;

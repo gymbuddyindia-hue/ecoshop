@@ -68,3 +68,18 @@ class CatalogueItemViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            # Listings reference the item and orders reference those listings, so
+            # removing it would erase what a past sale was for. Same treatment as
+            # a unit in use: refused with a reason, not a database error.
+            return Response(
+                {
+                    "detail": "This item has been listed for sale and cannot be "
+                    "deleted. Untick 'active' to take it out of use instead."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )

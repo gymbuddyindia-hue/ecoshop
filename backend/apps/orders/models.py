@@ -46,6 +46,19 @@ class Address(models.Model):
     line = models.TextField()
     pincode = models.CharField(max_length=10)
     phone = models.CharField(max_length=20)
+    # The one offered first at checkout. A customer keeps several addresses and
+    # picks per order, so this is a starting point, never a restriction. At most
+    # one per customer; kept true by AddressViewSet, which is the only writer.
+    is_default = models.BooleanField(default=False)
+    # Removed by the customer, but kept because an order was delivered here and
+    # that record must survive. Hidden from their address book and from
+    # checkout; still shown on the order it belongs to.
+    is_archived = models.BooleanField(default=False)
+
+    class Meta:
+        # Default first, then newest, so the checkout dropdown opens on the
+        # address the customer usually wants.
+        ordering = ["-is_default", "-id"]
 
     def __str__(self) -> str:
         return f"{self.label or 'Address'} ({self.pincode})"
