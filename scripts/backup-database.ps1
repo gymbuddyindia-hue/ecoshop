@@ -18,11 +18,17 @@
 [CmdletBinding()]
 param(
     [string]$ConnectionString,
-    [string]$OutputFolder = $PSScriptRoot,
+    [string]$OutputFolder,
     [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Resolve the script's own folder, with fallbacks so this still works however
+# the script is launched.
+$scriptDir = $PSScriptRoot
+if (-not $scriptDir) { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
 function Find-PgDump {
     # 1. Already on PATH.
@@ -62,15 +68,61 @@ if ($Check) {
     exit 0
 }
 
+# Where the connection string is remembered, so it only has to be entered once.
+# Git-ignored: it contains the database password.
+$urlFile = Join-Path $scriptDir 'database-url.txt'
+
+function Clean-ConnectionString([string]$value) {
+    # Connection strings never contain spaces or line breaks. Copying from a web
+    # page often picks up both (the text is displayed wrapped), which silently
+    # truncates the value, so strip all whitespace rather than trust the paste.
+    if ($null -eq $value) { return '' }
+    return ($value -replace '\s', '')
+}
+
+function Test-ConnectionString([string]$value) {
+    if ($value -notmatch '^postgres(ql)?://') {
+        Write-Host "That does not look like a connection string - it must start with postgresql://" -ForegroundColor Red
+        return $false
+    }
+    if ($value -notmatch '@' -or $value -notmatch '\.') {
+        Write-Host "That connection string looks incomplete (no server address)." -ForegroundColor Red
+        Write-Host "Tip: use the 'Copy snippet' button rather than selecting the text by hand." -ForegroundColor Yellow
+        return $false
+    }
+    return $true
+}
+
+if (-not $ConnectionString -and (Test-Path $urlFile)) {
+    $ConnectionString = Clean-ConnectionString (Get-Content $urlFile -Raw)
+    if ($ConnectionString) { Write-Host "Using the saved connection string ($urlFile)." }
+}
+
 if (-not $ConnectionString) {
     Write-Host ""
-    Write-Host "Paste the Neon connection string (from the Render DATABASE_URL setting)."
-    $secure = Read-Host -Prompt "Connection string" -AsSecureString
-    $ConnectionString = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
-        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    Write-Host "First time setup: paste the connection string." -ForegroundColor Cyan
+    Write-Host "Get it from Render > ecoshop > Environment > DATABASE_URL, or from Neon"
+    Write-Host "using the 'Copy snippet' button (do NOT select the text by hand - it"
+    Write-Host "wraps onto several lines and you will only copy part of it)."
+    Write-Host ""
+    $ConnectionString = Clean-ConnectionString (Read-Host -Prompt "Connection string")
 }
-if (-not $ConnectionString) { Write-Host "No connection string given." -ForegroundColor Red; exit 1 }
 
+if (-not $ConnectionString) { Write-Host "No connection string given." -ForegroundColor Red; exit 1 }
+if (-not (Test-ConnectionString $ConnectionString)) { exit 1 }
+
+# Offer to remember it so future backups are a single double-click.
+if (-not (Test-Path $urlFile)) {
+    # Skip the question when there is nobody to answer it (scheduled task).
+    $save = 'n'
+    try { $save = Read-Host -Prompt "Remember this so you do not have to paste it again? (y/n)" } catch { }
+    if ($save -match '^(y|yes)$') {
+        Set-Content -Path $urlFile -Value $ConnectionString -NoNewline -Encoding ascii
+        Write-Host "Saved to $urlFile (this file is git-ignored; keep it private)." -ForegroundColor Green
+    }
+}
+
+if (-not $OutputFolder) { $OutputFolder = $scriptDir }
 if (-not (Test-Path $OutputFolder)) { New-Item -ItemType Directory -Path $OutputFolder | Out-Null }
 $stamp  = Get-Date -Format 'yyyy-MM-dd'
 $target = Join-Path $OutputFolder "ecoshop-backup-$stamp.sql"

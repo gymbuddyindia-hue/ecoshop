@@ -43,3 +43,7 @@ android/**/build/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Saved database connection string for scripts/backup-database.ps1 (contains the DB password).
+/scripts/database-url.txt
+scripts/database-url.txt
