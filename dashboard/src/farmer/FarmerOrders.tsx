@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { UpiQr } from './UpiQr'
+import { NewOrderFlash, NotificationBell } from '../components/NotificationBell'
 import type { DepartmentUpi, FarmerFulfilment } from '../lib/types'
 
 function nextStep(status: string): { label: string; to: string } | null {
@@ -20,6 +22,7 @@ function paymentLabel(mode: string): string {
 
 export function FarmerOrders() {
   const { user, logout } = useAuth()
+  const nav = useNavigate()
   const qc = useQueryClient()
   const [qrFor, setQrFor] = useState<FarmerFulfilment | null>(null)
   const [upi, setUpi] = useState<DepartmentUpi | null>(null)
@@ -54,10 +57,14 @@ export function FarmerOrders() {
           <strong>Orders</strong>
           <span>{user?.name || 'Farmer'}</span>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={logout}>
-          Sign out
-        </button>
+        <div className="header-actions">
+          <NotificationBell orderHref="/my-orders" onOpenOrder={nav} />
+          <button className="btn btn-sm btn-ghost" onClick={logout}>
+            Sign out
+          </button>
+        </div>
       </header>
+      <NewOrderFlash />
 
       <main className="shop-body">
         {isLoading && <p className="empty-state">Loading…</p>}
@@ -83,7 +90,7 @@ export function FarmerOrders() {
               <div style={{ margin: '0.4rem 0' }}>
                 {f.items.map((it) => (
                   <div key={it.id}>
-                    {it.qty} {it.unit_name} {it.item_name} — ₹{it.line_total}
+                    {it.qty} {it.unit_name} {it.item_name}: ₹{it.line_total}
                   </div>
                 ))}
               </div>

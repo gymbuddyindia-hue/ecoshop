@@ -430,7 +430,7 @@ function DepartmentUpiCard() {
             <div style={{ marginTop: '0.4rem' }}>
               {upi.data?.vpa
                 ? <>UPI ID: <strong>{upi.data.vpa}</strong>{upi.data.payee_name && <span className="muted"> · {upi.data.payee_name}</span>}</>
-                : <span className="muted">Not set yet — deliverers cannot show a UPI QR until this is set.</span>}
+                : <span className="muted">Not set yet. Deliverers cannot show a UPI QR until this is set.</span>}
             </div>
           )}
         </div>

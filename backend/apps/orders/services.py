@@ -16,6 +16,7 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from apps.listings.models import Listing, ListingStatus
+from apps.notifications.services import safe_notify_order_placed
 
 from .models import Fulfilment, Order, OrderItem, PaymentStatus, ServiceableArea
 
@@ -107,4 +108,11 @@ def create_order(*, customer, address, payment_mode, items):
 
     order.total = _money(total)
     order.save(update_fields=["total"])
+
+    # Tell the office and the sellers, but only once the sale is actually
+    # committed: on_commit never runs for an order that rolls back, so nobody is
+    # told about a purchase that did not happen. Deliberately the last thing we
+    # do, and it swallows its own errors, so a notification problem can never
+    # undo a completed checkout.
+    transaction.on_commit(lambda: safe_notify_order_placed(order))
     return order

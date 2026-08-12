@@ -155,6 +155,60 @@ class ControllerWriteSerializer(serializers.Serializer):
         return ControllerSerializer(instance).data
 
 
+class ProfileUpdateSerializer(serializers.Serializer):
+    """What a signed-in user may change about themselves.
+
+    Name only. The mobile number is the account identity: it is how a customer
+    signs in, how the office finds a farmer, and what a deliverer rings. Letting
+    someone retype it in the app would silently change their own login and break
+    the office's record of who they are, so a number change goes through a
+    controller on the Farmers or Customers page instead.
+    """
+
+    name = serializers.CharField(max_length=150, allow_blank=True)
+
+    def validate_name(self, value: str) -> str:
+        return sanitize_name(value)
+
+    def update(self, instance: User, validated_data) -> User:
+        instance.name = validated_data["name"]
+        instance.save(update_fields=["name"])
+        return instance
+
+    def to_representation(self, instance: User):
+        return UserSerializer(instance).data
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """A user changing their own password.
+
+    The current password is required: an unattended unlocked phone should not be
+    enough to lock the real owner out of their account.
+    """
+
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=6, max_length=128)
+
+    def validate_current_password(self, value: str) -> str:
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("That is not your current password.")
+        return value
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            validate_password(value, user=self.context["request"].user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+        return value
+
+    def validate(self, attrs):
+        if attrs["current_password"] == attrs["new_password"]:
+            raise serializers.ValidationError(
+                {"new_password": "The new password must be different from the old one."}
+            )
+        return attrs
+
+
 class SetPasswordSerializer(serializers.Serializer):
     """Department-assisted password reset (no OTP/email): a controller sets a new
     password for a farmer who has forgotten theirs."""

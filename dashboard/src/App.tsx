@@ -5,6 +5,7 @@ import { Welcome } from './Welcome'
 import { CustomerApp } from './customer/CustomerApp'
 import { FarmerApp } from './farmer/FarmerApp'
 import { Layout } from './components/Layout'
+import { Orders } from './pages/Orders'
 import { Listings } from './pages/Listings'
 import { PhotoChecks } from './pages/PhotoChecks'
 import { Inventory } from './pages/Inventory'
@@ -23,6 +24,7 @@ function DashboardRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route path="/orders" element={<Orders />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/photo-checks" element={<PhotoChecks />} />
         <Route path="/inventory" element={<Inventory />} />

@@ -5,11 +5,14 @@ These are the Phase 1 exit criterion: roles are enforced by tests.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
+from apps.listings.models import Listing
 
 from .models import CatalogueItem, Section, Unit
 
@@ -132,3 +135,36 @@ class CatalogueItemPermissionTests(CatalogueFixtureMixin, APITestCase):
 
         write = self.client.post(reverse("catalogue:catalogueitem-list"), self._payload())
         self.assertEqual(write.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class CatalogueItemDeletionTests(CatalogueFixtureMixin, APITestCase):
+    """An item that has been listed for sale is referenced by listings, and
+    through them by past orders. Removing it is refused with a reason, never
+    with a database error."""
+
+    def setUp(self):
+        super().setUp()
+        self.unit = Unit.objects.create(name="Kg", created_by=self.primary)
+        self.item = CatalogueItem.objects.create(
+            section=self.section, name_en="Potato", name_ml="ഉരുളക്കിഴങ്ങ്",
+            default_unit=self.unit, created_by=self.primary,
+        )
+
+    def _url(self):
+        return reverse("catalogue:catalogueitem-detail", args=[self.item.id])
+
+    def test_unused_item_can_be_deleted(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.delete(self._url())
+        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_listed_item_is_refused_with_a_readable_reason(self):
+        Listing.objects.create(
+            catalogue_item=self.item, seller=self.farmer, unit=self.unit,
+            proposed_price=Decimal("40.00"), stock_qty=Decimal("10"),
+        )
+        self.client.force_authenticate(self.primary)
+        resp = self.client.delete(self._url())
+        self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn("cannot be deleted", resp.data["detail"])
+        self.assertTrue(CatalogueItem.objects.filter(pk=self.item.pk).exists())

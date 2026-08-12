@@ -228,6 +228,122 @@ class LoginAndMeTests(APITestCase):
         self.assertEqual(resp.data["role"], Role.CUSTOMER)
 
 
+class ProfileEditTests(APITestCase):
+    """The account screen: a user correcting their own name."""
+
+    def setUp(self):
+        self.customer = User.objects.create_customer(
+            phone="9876543210", password="pass12", name="Asha"
+        )
+        self.farmer = User.objects.create_user(
+            phone="9876543211", role=Role.FARMER, password="pass12", name="Ravi"
+        )
+
+    def test_user_can_rename_themselves(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.patch(reverse("accounts:me"), {"name": "Asha Kumari"})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.name, "Asha Kumari")
+
+    def test_farmer_can_rename_themselves(self):
+        self.client.force_authenticate(self.farmer)
+        self.client.patch(reverse("accounts:me"), {"name": "Ravi Kumar"})
+        self.farmer.refresh_from_db()
+        self.assertEqual(self.farmer.name, "Ravi Kumar")
+
+    def test_name_is_sanitised(self):
+        self.client.force_authenticate(self.customer)
+        self.client.patch(reverse("accounts:me"), {"name": "<script>x</script>Asha"})
+        self.customer.refresh_from_db()
+        self.assertNotIn("<", self.customer.name)
+
+    def test_phone_cannot_be_changed_from_the_account_screen(self):
+        """The number is the login identity and the office's record of who this
+        is; only a controller may change it."""
+        self.client.force_authenticate(self.customer)
+        self.client.patch(
+            reverse("accounts:me"), {"name": "Asha", "phone": "9999999999"}
+        )
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.phone, "9876543210")
+
+    def test_role_cannot_be_escalated(self):
+        self.client.force_authenticate(self.customer)
+        self.client.patch(
+            reverse("accounts:me"), {"name": "Asha", "role": Role.PRIMARY_CONTROLLER}
+        )
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.role, Role.CUSTOMER)
+
+    def test_anonymous_cannot_edit(self):
+        resp = self.client.patch(reverse("accounts:me"), {"name": "Nobody"})
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class ChangeOwnPasswordTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_customer(
+            phone="9876543210", password="oldpass12", name="Asha"
+        )
+        self.url = reverse("accounts:change-password")
+
+    def _payload(self, current="oldpass12", new="newpass34"):
+        return {"current_password": current, "new_password": new}
+
+    def test_changes_the_password(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(self.url, self._payload())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("newpass34"))
+
+    def test_wrong_current_password_is_refused(self):
+        """An unattended unlocked phone must not be enough to take the account."""
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(self.url, self._payload(current="notmypassword"))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("oldpass12"))
+
+    def test_reusing_the_same_password_is_refused(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(self.url, self._payload(new="oldpass12"))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_weak_password_is_refused(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(self.url, self._payload(new="12345"))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_caller_stays_signed_in_with_fresh_tokens(self):
+        """The person who just proved they know the current password should not
+        be the one signed out."""
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(self.url, self._payload())
+        self.assertIn("access", resp.data)
+        self.assertIn("refresh", resp.data)
+
+    def test_other_devices_are_signed_out(self):
+        """A refresh token minted before the change must stop working."""
+        login = self.client.post(
+            reverse("token_obtain_pair"),
+            {"phone": "9876543210", "password": "oldpass12"},
+        )
+        old_refresh = login.data["refresh"]
+
+        self.client.force_authenticate(self.user)
+        self.client.post(self.url, self._payload())
+
+        self.client.force_authenticate(None)
+        resp = self.client.post(reverse("token_refresh"), {"refresh": old_refresh})
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_anonymous_cannot_change_a_password(self):
+        resp = self.client.post(self.url, self._payload())
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class SignupHardeningTests(APITestCase):
     """Server-side validation/sanitisation on the public signup endpoint."""
 

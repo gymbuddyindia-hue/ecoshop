@@ -45,7 +45,7 @@ Keep your password private. If a staff member forgets it, another controller can
 When a farmer lists an item, it appears under **Listings** as "Pending". Open it, set the final selling price, and approve it. It then becomes visible to customers. You can also reject an item, or pull an item from sale with a reason.
 
 ### List produce for a farmer who cannot use the app
-Some older farmers may not be able to use the app to list their produce. The office can do it for them: on the **Listings** page, click **+ List for a farmer**, choose the farmer, the item, the price and the quantity. The item goes on sale straight away, and the sale is credited to that farmer just as if they had listed it themselves — their share is paid to them as normal. Farmers who *can* use the app still list for themselves; this is an extra help, not a replacement. (The separate **+ Add department item** button is for the office's own stock, not a farmer's.)
+Some older farmers may not be able to use the app to list their produce. The office can do it for them: on the **Listings** page, click **+ List for a farmer**, choose the farmer, the item, the price and the quantity. The item goes on sale straight away, and the sale is credited to that farmer just as if they had listed it themselves, and their share is paid to them as normal. Farmers who *can* use the app still list for themselves; this is an extra help, not a replacement. (The separate **+ Add department item** button is for the office's own stock, not a farmer's.)
 
 ### Add photos to any item
 Photos sell produce, and many farmers will not add their own. On the **Listings** page every row has a **Photos** box: click it to see the item's photos and add up to five, whether it is the office's own stock, produce you listed for a farmer, or a farmer's own listing. Photos the office adds are shown to customers straight away. Use **Remove** to take off a photo that is blurred, wrong or out of date. When you list a new item, the photo box opens by itself so you can add photos there and then.
@@ -54,7 +54,7 @@ Photos sell produce, and many farmers will not add their own. On the **Listings*
 Under **Photo checks**, you see photos farmers add to items that are already live. Approve a photo to show it to customers, or reject it. This keeps the produce photos trustworthy. (The same Approve and Remove buttons appear in the Photos box on the Listings page.)
 
 ### What customers see about stock
-Customers are never shown how much of an item is left — that is the farmer's and the office's information. They only find out if they try to buy more than there is: the app then tells them how much is available and sets their basket to that amount. You always see the true remaining quantity in the **Stock** column and on the **Inventory** page.
+Customers are never shown how much of an item is left. That is the farmer's and the office's information. They only find out if they try to buy more than there is: the app then tells them how much is available and sets their basket to that amount. You always see the true remaining quantity in the **Stock** column and on the **Inventory** page.
 
 ### Manage office logins (Primary Controller only)
 Under **Controllers**, the Primary Controller can add other office staff logins. Click **Add controller**, enter a name, mobile number, a password, and the role (**Secondary Controller** for a normal officer). Give that person the mobile number and password to sign in. You can **Reset password** for any controller (including yourself), or **Deactivate** an account. This is how you set up the login for a second officer.
@@ -64,6 +64,8 @@ Under **Farmers**, add a new farmer account (their mobile number and a password)
 
 ### Help with forgotten passwords
 Under **Farmers** or **Customers**, find the person and reset their password for them. Resetting a password also signs that person out on every device, so if an account is ever being misused, a reset is the quickest way to stop it. The same login can be used on more than one device at the same time, which is perfectly normal.
+
+You are only needed when someone has **forgotten** their password. Farmers and customers who still know theirs can change it themselves under **Account** in the app, and they can correct their own name and manage their delivery addresses there too. Mobile numbers are the exception: a number is how a person signs in and how you identify them, so only the office can change one, from the Farmers or Customers page.
 
 ### Set your delivery areas
 Under **Delivery areas**, list the pincodes you deliver to. Customers outside these areas cannot place an order.

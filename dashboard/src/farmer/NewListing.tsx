@@ -86,7 +86,7 @@ export function NewListing() {
             <option value="">Choose an item…</option>
             {allowed.map((it) => (
               <option key={it.id} value={it.id}>
-                {it.name_en} — sold in {it.default_unit_name}
+                {it.name_en} (sold in {it.default_unit_name})
               </option>
             ))}
           </select>

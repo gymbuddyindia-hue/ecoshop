@@ -29,8 +29,11 @@ class DepartmentUpiSerializer(serializers.ModelSerializer):
 class AddressSerializer(serializers.ModelSerializer):
     class Meta:
         model = Address
-        fields = ["id", "label", "line", "pincode", "phone"]
-        read_only_fields = ["id"]
+        fields = ["id", "label", "line", "pincode", "phone", "is_default"]
+        # is_default is set through the set-default action (and automatically for
+        # a customer's first address), never by writing the flag directly, so
+        # that only one address can hold it.
+        read_only_fields = ["id", "is_default"]
 
 
 class ServiceableAreaSerializer(serializers.ModelSerializer):
@@ -73,16 +76,26 @@ class OrderFulfilmentSerializer(FulfilmentItemsMixin):
 
 
 class OrderSerializer(serializers.ModelSerializer):
-    """A customer's view of their own order."""
+    """An order as seen by the customer who placed it, and by controllers
+    monitoring every order from the dashboard.
+
+    The customer's name and phone are here for the controller's order list: the
+    office needs to know who to call about an order. Customers only ever receive
+    their own orders from this endpoint, so it is their own details echoed back.
+    """
 
     fulfilments = OrderFulfilmentSerializer(many=True, read_only=True)
     address_detail = AddressSerializer(source="address", read_only=True)
+    customer_name = serializers.CharField(source="customer.name", read_only=True)
+    customer_phone = serializers.CharField(source="customer.phone", read_only=True)
 
     class Meta:
         model = Order
         fields = [
             "id",
             "customer",
+            "customer_name",
+            "customer_phone",
             "address",
             "address_detail",
             "payment_mode",

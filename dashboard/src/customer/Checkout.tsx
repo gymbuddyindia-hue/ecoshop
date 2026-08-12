@@ -3,12 +3,20 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiList, ApiError } from '../lib/api'
 import { useCart } from './cart'
+import { AddressForm } from '../account/AddressBook'
 import type { Address, CustomerOrder } from '../lib/types'
 
 const PAYMENT_MODES: { value: string; label: string }[] = [
   { value: 'cod_cash', label: 'Cash on delivery' },
   { value: 'cod_upi', label: "UPI at delivery (pay to the department's UPI)" },
 ]
+
+/** One line per address in the dropdown: enough to tell them apart at a glance. */
+function addressOption(a: Address): string {
+  const name = a.label || 'Address'
+  const where = `${a.line}, ${a.pincode}`
+  return a.is_default ? `${name} (default): ${where}` : `${name}: ${where}`
+}
 
 export function Checkout() {
   const nav = useNavigate()
@@ -30,9 +38,13 @@ export function Checkout() {
     queryFn: () => apiList<{ pincode: string; is_active: boolean }>('/api/orders/serviceable-areas/'),
   })
 
+  // Open on the customer's default address. The list comes back default first,
+  // so the head of it is the right answer even for older accounts that predate
+  // the flag. Choosing another here changes this order only, not the default.
   useEffect(() => {
     if (selected === null && addresses.data && addresses.data.length > 0) {
-      setSelected(addresses.data[0].id)
+      const preferred = addresses.data.find((a) => a.is_default) ?? addresses.data[0]
+      setSelected(preferred.id)
     }
   }, [addresses.data, selected])
 
@@ -73,6 +85,8 @@ export function Checkout() {
   }
 
   const servicePincodes = (areas.data ?? []).filter((a) => a.is_active).map((a) => a.pincode)
+  const saved = addresses.data ?? []
+  const chosen = saved.find((a) => a.id === selected)
 
   return (
     <div className="shop">
@@ -91,28 +105,41 @@ export function Checkout() {
         {servicePincodes.length > 0 && (
           <p className="notice">We deliver to pincodes: {servicePincodes.join(', ')}</p>
         )}
-        {(addresses.data ?? []).map((a) => (
-          <label key={a.id} className={`radio-row${selected === a.id ? ' selected' : ''}`}>
-            <input
-              type="radio"
-              name="addr"
-              checked={selected === a.id}
-              onChange={() => setSelected(a.id)}
-            />
-            <div>
-              {a.label && <strong>{a.label} </strong>}
-              <div>{a.line}, {a.pincode}</div>
-              <div className="muted">{a.phone}</div>
-            </div>
-          </label>
-        ))}
+        {saved.length > 0 && (
+          <>
+            <label className="field">
+              <span>Deliver this order to</span>
+              <select
+                className="input"
+                value={selected ?? ''}
+                onChange={(e) => setSelected(Number(e.target.value))}
+              >
+                {saved.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {addressOption(a)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {chosen && (
+              <div className="chosen-address">
+                <div>
+                  {chosen.line}, {chosen.pincode}
+                </div>
+                <div className="muted">{chosen.phone}</div>
+              </div>
+            )}
+          </>
+        )}
 
         {adding ? (
           <AddressForm
             onCancel={() => setAdding(false)}
             onSaved={(a) => {
+              // Use it for this order right away; it is saved to the account too.
               setSelected(a.id)
               setAdding(false)
+              qc.invalidateQueries({ queryKey: ['addresses'] })
             }}
           />
         ) : (
@@ -148,67 +175,6 @@ export function Checkout() {
           {place.isPending ? 'Placing…' : 'Place order'}
         </button>
       </main>
-    </div>
-  )
-}
-
-function AddressForm({
-  onCancel,
-  onSaved,
-}: {
-  onCancel: () => void
-  onSaved: (a: Address) => void
-}) {
-  const qc = useQueryClient()
-  const [label, setLabel] = useState('Home')
-  const [line, setLine] = useState('')
-  const [pincode, setPincode] = useState('')
-  const [phone, setPhone] = useState('')
-
-  const save = useMutation({
-    mutationFn: () =>
-      api<Address>('/api/orders/addresses/', {
-        method: 'POST',
-        body: { label, line, pincode, phone },
-      }),
-    onSuccess: (a) => {
-      qc.invalidateQueries({ queryKey: ['addresses'] })
-      onSaved(a)
-    },
-  })
-  const errorMsg = save.error instanceof ApiError ? save.error.message : ''
-
-  return (
-    <div className="card" style={{ padding: '0.9rem', marginTop: '0.5rem' }}>
-      <label className="field">
-        <span>Label (Home, Work)</span>
-        <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>Address</span>
-        <input className="input" value={line} onChange={(e) => setLine(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>Pincode</span>
-        <input className="input" inputMode="numeric" value={pincode} onChange={(e) => setPincode(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>Phone</span>
-        <input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      </label>
-      {errorMsg && <p className="error-text">{errorMsg}</p>}
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button className="btn btn-ghost" onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          className="btn btn-primary"
-          disabled={save.isPending || !line || !pincode || !phone}
-          onClick={() => save.mutate()}
-        >
-          Save address
-        </button>
-      </div>
     </div>
   )
 }

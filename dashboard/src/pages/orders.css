@@ -1,0 +1,63 @@
+@import './table-page.css';
+
+.filter-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1.1rem;
+  flex-wrap: wrap;
+}
+.chip {
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  color: var(--color-text-muted);
+  transition: all var(--duration) var(--ease);
+}
+.chip:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.chip.is-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: white;
+}
+
+/* Count of orders still waiting on a money step, so the office can see at a
+   glance whether this page needs them today. */
+.waiting-chip {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  background: var(--color-warn-soft);
+  color: oklch(45% 0.12 65);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.order-address {
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One block per seller: an order can be split across several farmers. */
+.seller-lines + .seller-lines {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.delivery-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.delivery-line + .delivery-line {
+  margin-top: 0.35rem;
+}

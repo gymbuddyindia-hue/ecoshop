@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from django.db import transaction
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -77,14 +78,64 @@ class DepartmentUpiView(APIView):
 
 
 class AddressViewSet(viewsets.ModelViewSet):
+    """A customer's own delivery addresses.
+
+    They may keep several and choose per order at checkout; one is marked the
+    default so checkout opens on the right one. This viewset is the only writer
+    of that flag, which is how "at most one default" stays true.
+    """
+
     serializer_class = AddressSerializer
     permission_classes = [IsCustomer]
 
     def get_queryset(self):
-        return Address.objects.filter(customer=self.request.user)
+        return Address.objects.filter(customer=self.request.user, is_archived=False)
 
     def perform_create(self, serializer):
-        serializer.save(customer=self.request.user)
+        # The first address a customer saves is their default; there is nothing
+        # else it could be, and it saves them a second step at checkout.
+        first = not self.get_queryset().exists()
+        serializer.save(customer=self.request.user, is_default=first)
+
+    def perform_destroy(self, instance):
+        """Remove an address from the customer's list.
+
+        An address a past order was delivered to cannot actually be deleted:
+        Order.address is PROTECTed, because where an order went is a record the
+        department has to keep. Deleting it outright would raise a database
+        error in the customer's face, so it is archived instead. It disappears
+        from their address book and from checkout, and the order it belongs to
+        still shows it.
+        """
+        was_default = instance.is_default
+        if instance.orders.exists():
+            instance.is_archived = True
+            instance.is_default = False
+            instance.save(update_fields=["is_archived", "is_default"])
+        else:
+            instance.delete()
+
+        # Never leave a customer with addresses but no default, or checkout would
+        # open on nothing. The most recently added takes over.
+        if was_default:
+            replacement = self.get_queryset().first()
+            if replacement is not None:
+                replacement.is_default = True
+                replacement.save(update_fields=["is_default"])
+
+    @action(detail=True, methods=["post"], url_path="set-default")
+    def set_default(self, request, pk=None):
+        """Make this the address checkout offers first."""
+        address = self.get_object()
+        with transaction.atomic():
+            Address.objects.filter(customer=request.user, is_default=True).exclude(
+                pk=address.pk
+            ).update(is_default=False)
+            # get_queryset already excludes archived rows, so an archived address
+            # can never be reached here and made the default again.
+            address.is_default = True
+            address.save(update_fields=["is_default"])
+        return Response(AddressSerializer(address).data)
 
 
 class OrderViewSet(

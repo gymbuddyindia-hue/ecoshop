@@ -7,6 +7,8 @@ export interface Address {
   line: string
   pincode: string
   phone: string
+  /** The one checkout offers first. Exactly one per customer who has any. */
+  is_default: boolean
 }
 
 export interface OrderItemView {
@@ -32,6 +34,14 @@ export interface CustomerOrder {
   total: string
   created_at: string
   fulfilments: OrderFulfilment[]
+}
+
+/** The same order seen from the office: who placed it and where it goes. */
+export interface ControllerOrder extends CustomerOrder {
+  customer: number
+  customer_name: string
+  customer_phone: string
+  address_detail: Address | null
 }
 
 export interface User {
@@ -103,6 +113,23 @@ export interface QuantityCheck {
   ok: boolean
   unit_name: string
   available_qty?: string
+}
+
+/** An in-app notification addressed to the signed-in user. */
+export interface AppNotification {
+  id: number
+  kind: 'order_placed'
+  title: string
+  body: string
+  /** The order it is about, when there is one to open. */
+  order: number | null
+  is_read: boolean
+  created_at: string
+}
+
+export interface NotificationPreferences {
+  order_placed: boolean
+  updated_at: string
 }
 
 export interface Farmer {
