@@ -13,12 +13,23 @@ from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.listings.models import Listing, ListingStatus
-from apps.notifications.services import safe_notify_order_placed
+from apps.notifications.services import (
+    safe_notify_order_placed,
+    safe_notify_order_released,
+)
 
-from .models import Fulfilment, Order, OrderItem, PaymentStatus, ServiceableArea
+from .models import (
+    DeliveryStatus,
+    Fulfilment,
+    Order,
+    OrderItem,
+    PaymentStatus,
+    ServiceableArea,
+)
 
 _MONEY = Decimal("0.01")
 
@@ -116,3 +127,33 @@ def create_order(*, customer, address, payment_mode, items):
     # undo a completed checkout.
     transaction.on_commit(lambda: safe_notify_order_placed(order))
     return order
+
+
+@transaction.atomic
+def release_order_to_sellers(order: Order, *, approved_by) -> int:
+    """Approve an order and let its sellers see it (§3, office oversight).
+
+    Every fulfilment starts at awaiting_approval, which is invisible to the
+    farmer it belongs to. A controller checking the order and releasing it is
+    what turns it into work: only then does the farmer learn they have a sale,
+    and only then can they start a delivery.
+
+    Returns the number of fulfilments released. Approving an already-approved
+    order releases nothing and leaves the original approver on the record, so a
+    second click cannot rewrite who vetted it.
+    """
+    released = order.fulfilments.filter(
+        delivery_status=DeliveryStatus.AWAITING_APPROVAL
+    ).update(delivery_status=DeliveryStatus.PENDING)
+
+    if released and order.approved_at is None:
+        order.approved_at = timezone.now()
+        order.approved_by = approved_by
+        order.save(update_fields=["approved_at", "approved_by"])
+
+    if released:
+        # Same reasoning as checkout: tell people only once the release is
+        # committed, and never let a failed message undo the approval.
+        transaction.on_commit(lambda: safe_notify_order_released(order))
+
+    return released

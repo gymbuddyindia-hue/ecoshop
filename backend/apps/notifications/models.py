@@ -17,7 +17,10 @@ from django.db import models
 
 
 class NotificationKind(models.TextChoices):
+    # A customer placed an order. Goes to the office only: they vet it first.
     ORDER_PLACED = "order_placed", "New order"
+    # The office approved an order, so its sellers may now see and deliver it.
+    ORDER_RELEASED = "order_released", "Order approved for you"
 
 
 class Notification(models.Model):
@@ -70,6 +73,10 @@ class NotificationPreference(models.Model):
         on_delete=models.CASCADE,
         related_name="notification_preference",
     )
+    # Covers both order events. For a controller that is an order arriving; for
+    # a farmer it is an order being approved, which is the first they hear of
+    # it. Either way it is the same question to the person setting it: do you
+    # want to be told about new orders?
     order_placed = models.BooleanField(
         "Tell me when an order is placed",
         default=True,

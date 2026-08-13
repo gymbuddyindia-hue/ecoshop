@@ -2,11 +2,17 @@
 
 ## What happens today
 
-When a customer places an order:
+Orders reach people in two steps, because the department sees every order before
+it becomes work for a farmer.
 
-- **Every controller** is told: "New order #12. Asha ordered ₹340.00."
-- **Each farmer with produce in that order** is told, and only about their own
-  part: "You have a new order (#12). 2.00 Kg Tomato."
+**When a customer places an order**, only the office is told: "New order #12.
+Asha ordered ₹340.00. Approve it to send it to the sellers." Every controller
+gets this, whether the produce is a farmer's or the department's own. No farmer
+hears anything yet, and the order is invisible to them.
+
+**When a controller approves the order**, each farmer in it is told, and only
+about their own part: "You have a new order (#12). 2.00 Kg Tomato." That is the
+first they know of it, and only then can they start the delivery.
 
 Both can turn it off. Controllers use the switch inside the bell panel on the
 dashboard; farmers use the Notifications card in Account. Off means no
@@ -55,6 +61,7 @@ refuses push permission.
 | Who gets told, and the wording | `backend/apps/notifications/services.py` |
 | API (list, unread count, mark read, preferences) | `backend/apps/notifications/views.py` |
 | Raised from checkout | `backend/apps/orders/services.py`, at the end of `create_order` |
+| Raised on approval | `backend/apps/orders/services.py`, `release_order_to_sellers` |
 | Bell, panel, banner | `dashboard/src/components/NotificationBell.tsx` |
 | Polling and preference hooks | `dashboard/src/lib/notifications.ts` |
 | Farmer's switch | `dashboard/src/account/NotificationSettings.tsx` |

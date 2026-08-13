@@ -5,6 +5,7 @@ import { api, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { UpiQr } from './UpiQr'
 import { NewOrderFlash, NotificationBell } from '../components/NotificationBell'
+import { SignOutButton } from '../components/SignOutButton'
 import type { DepartmentUpi, FarmerFulfilment } from '../lib/types'
 
 function nextStep(status: string): { label: string; to: string } | null {
@@ -21,7 +22,7 @@ function paymentLabel(mode: string): string {
 }
 
 export function FarmerOrders() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const nav = useNavigate()
   const qc = useQueryClient()
   const [qrFor, setQrFor] = useState<FarmerFulfilment | null>(null)
@@ -59,9 +60,7 @@ export function FarmerOrders() {
         </div>
         <div className="header-actions">
           <NotificationBell orderHref="/my-orders" onOpenOrder={nav} />
-          <button className="btn btn-sm btn-ghost" onClick={logout}>
-            Sign out
-          </button>
+          <SignOutButton />
         </div>
       </header>
       <NewOrderFlash />

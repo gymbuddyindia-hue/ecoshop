@@ -8,16 +8,21 @@ import './orders.css'
 /**
  * Every order placed by a customer, for the office to monitor.
  *
- * Money is the reason this page has actions and not just a list: all customer
+ * Two jobs live here. First, approval: an order is invisible to its sellers
+ * until a controller releases it, so nothing reaches a farmer unchecked and
+ * that queue is the one that holds up deliveries.
+ *
+ * Second, money is the reason this page has actions and not just a list: all customer
  * money reaches the department first, so a controller confirming payment here is
  * what writes the ledger rows the Reports page and the farmer payout sheet are
  * built from. Nothing else in the product writes them.
  */
 
-type Filter = 'all' | 'to_collect' | 'to_confirm' | 'undelivered' | 'settled'
+type Filter = 'all' | 'to_approve' | 'to_collect' | 'to_confirm' | 'undelivered' | 'settled'
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
+  { value: 'to_approve', label: 'Waiting for approval' },
   { value: 'to_collect', label: 'Cash to collect' },
   { value: 'to_confirm', label: 'Money to confirm' },
   { value: 'undelivered', label: 'Not delivered yet' },
@@ -28,6 +33,10 @@ const PAYMENT_LABELS: Record<string, string> = {
   prepaid: 'Paid online',
   cod_upi: 'UPI at delivery',
   cod_cash: 'Cash at delivery',
+}
+
+const DELIVERY_LABELS: Record<string, string> = {
+  awaiting_approval: 'waiting for approval',
 }
 
 const PAYMENT_STATUS_LABELS: Record<string, string> = {
@@ -50,6 +59,10 @@ function deliveryPill(status: string): string {
   if (status === 'delivered') return 'pill-live'
   if (status === 'cancelled') return 'pill-rejected'
   return 'pill-pending'
+}
+
+function deliveryLabel(status: string): string {
+  return DELIVERY_LABELS[status] ?? status.replace(/_/g, ' ')
 }
 
 function label(map: Record<string, string>, key: string): string {
@@ -107,9 +120,16 @@ export function Orders() {
     onSuccess: refresh,
   })
 
+  const approve = useMutation({
+    mutationFn: (order: ControllerOrder) =>
+      api(`/api/orders/${order.id}/approve/`, { method: 'POST' }),
+    onSuccess: refresh,
+  })
+
   const rows = useMemo(() => {
     const orders = data ?? []
     if (filter === 'all') return orders
+    if (filter === 'to_approve') return orders.filter((o) => o.needs_approval)
     if (filter === 'to_collect') return orders.filter(needsCashCollection)
     if (filter === 'to_confirm') return orders.filter(needsConfirmation)
     if (filter === 'undelivered') return orders.filter((o) => !isDelivered(o))
@@ -120,6 +140,7 @@ export function Orders() {
   if (error) return <div className="page-state error">Could not load orders.</div>
 
   const waiting = (data ?? []).filter((o) => needsCashCollection(o) || needsConfirmation(o)).length
+  const unapproved = (data ?? []).filter((o) => o.needs_approval).length
 
   return (
     <div className="page">
@@ -127,15 +148,22 @@ export function Orders() {
         <div>
           <h1>Orders</h1>
           <p className="muted">
-            Every order customers have placed. Follow the delivery, and confirm the money once it
-            reaches the department.
+            Every order customers have placed. Approve an order to send it to its sellers, follow
+            the delivery, and confirm the money once it reaches the department.
           </p>
         </div>
-        {waiting > 0 && (
-          <span className="waiting-chip">
-            {waiting} order{waiting === 1 ? '' : 's'} need money action
-          </span>
-        )}
+        <div className="head-chips">
+          {unapproved > 0 && (
+            <span className="waiting-chip is-urgent">
+              {unapproved} order{unapproved === 1 ? '' : 's'} waiting for approval
+            </span>
+          )}
+          {waiting > 0 && (
+            <span className="waiting-chip">
+              {waiting} order{waiting === 1 ? '' : 's'} need money action
+            </span>
+          )}
+        </div>
       </header>
 
       <div className="filter-row">
@@ -197,13 +225,26 @@ export function Orders() {
                   {o.fulfilments.map((f) => (
                     <div key={f.id} className="delivery-line">
                       <span className={`pill ${deliveryPill(f.delivery_status)}`}>
-                        {f.delivery_status.replace(/_/g, ' ')}
+                        {deliveryLabel(f.delivery_status)}
                       </span>
                       <span className="muted small">{f.seller_name}</span>
                     </div>
                   ))}
+                  {o.approved_by_name && (
+                    <div className="muted small">approved by {o.approved_by_name}</div>
+                  )}
                 </td>
                 <td className="row-actions">
+                  {o.needs_approval && (
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => approve.mutate(o)}
+                      disabled={approve.isPending}
+                      title="Send this order to its sellers so they can deliver it"
+                    >
+                      Approve order
+                    </button>
+                  )}
                   {needsCashCollection(o) && (
                     <button
                       className="btn btn-ghost btn-sm"

@@ -50,6 +50,19 @@ Some older farmers may not be able to use the app to list their produce. The off
 ### Add photos to any item
 Photos sell produce, and many farmers will not add their own. On the **Listings** page every row has a **Photos** box: click it to see the item's photos and add up to five, whether it is the office's own stock, produce you listed for a farmer, or a farmer's own listing. Photos the office adds are shown to customers straight away. Use **Remove** to take off a photo that is blurred, wrong or out of date. When you list a new item, the photo box opens by itself so you can add photos there and then.
 
+### Approve new orders (do this first, every day)
+When a customer places an order it comes to **you** first. The farmer cannot see
+it yet. Open **Orders**, check the order, and click **Approve order**: only then
+does the farmer learn they have a sale and can start the delivery.
+
+Nothing else happens until you approve, so make this the first thing you do when
+you open the dashboard. The count at the top of the Orders page tells you how
+many are waiting. Every controller is told when an order arrives, and any
+controller can approve it; the dashboard records who did.
+
+This applies to the department's own stock as well, so every order is seen by
+the office before it becomes work for anyone.
+
 ### Check photos
 Under **Photo checks**, you see photos farmers add to items that are already live. Approve a photo to show it to customers, or reject it. This keeps the produce photos trustworthy. (The same Approve and Remove buttons appear in the Photos box on the Listings page.)
 
@@ -86,7 +99,7 @@ Under **Reports** you can see every sale, how much is the department's share and
 
 ## 5. What farmers and customers do on the app
 
-- **Farmers:** list their produce, add photos, see the orders assigned to them, show the department's UPI QR code to customers who pay by UPI at delivery, and mark deliveries as done.
+- **Farmers:** list their produce, add photos, see the orders the office has approved for them, show the department's UPI QR code to customers who pay by UPI at delivery, and mark deliveries as done. They are told about an order only after you approve it, so an order never reaches a farmer without the office seeing it first.
 - **Customers:** browse produce, save their delivery address, and place orders. They pay by **cash on delivery** or **UPI at delivery**. (Online prepayment will be added later.)
 
 ---

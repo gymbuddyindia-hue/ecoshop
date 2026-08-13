@@ -42,6 +42,10 @@ export interface ControllerOrder extends CustomerOrder {
   customer_name: string
   customer_phone: string
   address_detail: Address | null
+  /** True while any seller in the order still cannot see it. */
+  needs_approval: boolean
+  approved_at: string | null
+  approved_by_name: string | null
 }
 
 export interface User {
@@ -118,7 +122,7 @@ export interface QuantityCheck {
 /** An in-app notification addressed to the signed-in user. */
 export interface AppNotification {
   id: number
-  kind: 'order_placed'
+  kind: 'order_placed' | 'order_released'
   title: string
   body: string
   /** The order it is about, when there is one to open. */

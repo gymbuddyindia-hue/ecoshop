@@ -1,4 +1,5 @@
 import { useAuth } from '../lib/auth'
+import { SignOutButton } from '../components/SignOutButton'
 import { ProfilePanel, PasswordPanel } from './AccountPanels'
 import { AddressBook } from './AddressBook'
 import { NotificationSettings } from './NotificationSettings'
@@ -10,7 +11,7 @@ import './account.css'
  * from them to the customer.
  */
 export function Account() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const isCustomer = user?.role === 'customer'
   // Only sellers are notified today, so a customer would be given a switch that
   // controls nothing.
@@ -36,9 +37,7 @@ export function Account() {
           <p className="muted small">
             You will need your mobile number and password to sign back in.
           </p>
-          <button className="btn btn-ghost" onClick={logout}>
-            Sign out
-          </button>
+          <SignOutButton className="btn btn-ghost" />
         </section>
       </main>
     </div>

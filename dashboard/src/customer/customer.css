@@ -378,15 +378,17 @@
   margin-top: 1.25rem;
   font-size: var(--text-sm);
 }
-.install-hint .ih-text { flex: 1; min-width: 140px; }
-.install-hint .ih-ios { color: var(--color-text-muted); }
-.install-hint .ih-close {
-  background: none;
-  border: none;
-  font-size: 1.3rem;
-  line-height: 1;
+.install-hint .ih-text {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.install-hint .ih-sub { color: var(--color-text-muted); }
+.install-hint .ih-how {
   color: var(--color-text-muted);
-  padding: 0 0.2rem;
+  flex-basis: 100%;
 }
 
 /* Modal sheet (UPI QR) */

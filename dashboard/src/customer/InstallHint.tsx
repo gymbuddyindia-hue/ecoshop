@@ -8,6 +8,7 @@ interface InstallEvent extends Event {
 function isIos(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent)
 }
+
 function isStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -15,17 +16,25 @@ function isStandalone(): boolean {
   )
 }
 
-/** A small, dismissible "install the app" prompt.
- *  - Android / Chrome / desktop: a one-tap Install button (uses the captured
- *    beforeinstallprompt event).
- *  - iOS Safari: brief Add-to-Home-Screen instructions (iOS has no prompt API).
- *  Hidden once installed (standalone) or dismissed. */
+/**
+ * The "install Eco-Shop" panel on the sign-in screen.
+ *
+ * Permanent and not dismissible: installing to the home screen is how the
+ * department wants people to use this, and most will arrive at the sign-in
+ * screen many times before they get round to it. It shows for everyone, new or
+ * returning, and always offers a way forward:
+ *
+ * - Chrome and other browsers that offer installation: a one-tap Install button.
+ * - iPhone: Safari has no install API, so it tells them where the button is.
+ * - Anything else, including Chrome before it has decided to offer the prompt:
+ *   the same instruction in browser-menu terms.
+ *
+ * The one case it hides is when the app is already installed and running
+ * standalone, where telling someone to install it would be a bug, not a nudge.
+ */
 export function InstallHint() {
   const [available, setAvailable] = useState(
     () => !!(window as unknown as { deferredInstall?: InstallEvent }).deferredInstall,
-  )
-  const [dismissed, setDismissed] = useState(
-    () => sessionStorage.getItem('ecoshop_install_dismissed') === '1',
   )
 
   useEffect(() => {
@@ -34,38 +43,44 @@ export function InstallHint() {
     return () => window.removeEventListener('installavailable', onAvail)
   }, [])
 
-  if (dismissed || isStandalone()) return null
-  // Show if Chrome offered an install, or on iOS Safari (manual instructions).
-  if (!available && !isIos()) return null
+  if (isStandalone()) return null
 
-  function dismiss() {
-    sessionStorage.setItem('ecoshop_install_dismissed', '1')
-    setDismissed(true)
-  }
   async function install() {
     const e = (window as unknown as { deferredInstall?: InstallEvent }).deferredInstall
     if (!e) return
     e.prompt()
     await e.userChoice
     ;(window as unknown as { deferredInstall?: InstallEvent }).deferredInstall = undefined
-    dismiss()
+    // The browser now decides what happens. If they accepted, the next launch is
+    // standalone and this panel stops appearing on its own.
+    setAvailable(false)
   }
 
   return (
     <div className="install-hint">
-      <span className="ih-text">📲 Install Eco-Shop for a faster, app-like experience.</span>
+      <span className="ih-text">
+        <strong>📲 Install Eco-Shop on your phone</strong>
+        <span className="ih-sub">It opens like an app, and you stay signed in.</span>
+      </span>
+
       {available ? (
         <button className="btn btn-sm btn-primary" onClick={install}>
           Install
         </button>
       ) : (
-        <span className="ih-ios">
-          Tap Share, then <strong>Add to Home Screen</strong>
+        <span className="ih-how">
+          {isIos() ? (
+            <>
+              Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
+            </>
+          ) : (
+            <>
+              Open your browser menu, then <strong>Install app</strong> or{' '}
+              <strong>Add to Home screen</strong>.
+            </>
+          )}
         </span>
       )}
-      <button className="ih-close" onClick={dismiss} aria-label="Dismiss">
-        ×
-      </button>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { NewOrderFlash, NotificationBell } from './NotificationBell'
+import { SignOutButton } from './SignOutButton'
 import './layout.css'
 
 interface NavItem {
@@ -24,7 +25,7 @@ const NAV: NavItem[] = [
 ]
 
 export function Layout() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const nav = NAV.filter((item) => !item.primaryOnly || user?.role === 'primary')
 
@@ -77,9 +78,7 @@ export function Layout() {
               <strong>{user?.name || user?.phone}</strong>
               <span className="muted">{user?.role_display}</span>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={logout}>
-              Sign out
-            </button>
+            <SignOutButton className="btn btn-ghost btn-sm" />
           </div>
         </header>
         <NewOrderFlash />
