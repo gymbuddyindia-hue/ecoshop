@@ -31,6 +31,9 @@ class PaymentStatus(models.TextChoices):
 
 
 class DeliveryStatus(models.TextChoices):
+    # Where every fulfilment starts. The office vets an order before the seller
+    # is told it exists, so nothing reaches a farmer unchecked.
+    AWAITING_APPROVAL = "awaiting_approval", "Waiting for office approval"
     PENDING = "pending", "Pending"
     ASSIGNED = "assigned", "Assigned"
     OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
@@ -80,6 +83,17 @@ class Order(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Who in the office released this order to its sellers, and when. Kept as a
+    # record: a farmer being asked to deliver traces back to a named controller.
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_orders",
+    )
+
     class Meta:
         ordering = ["-created_at"]
         indexes = [
@@ -101,7 +115,9 @@ class Fulfilment(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="fulfilments"
     )
     delivery_status = models.CharField(
-        max_length=20, choices=DeliveryStatus.choices, default=DeliveryStatus.PENDING
+        max_length=20,
+        choices=DeliveryStatus.choices,
+        default=DeliveryStatus.AWAITING_APPROVAL,
     )
     # Free-text in v1: department deliveries are assigned offline by the admin (§2).
     assigned_to = models.CharField(max_length=150, blank=True)

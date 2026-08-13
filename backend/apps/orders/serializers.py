@@ -88,6 +88,17 @@ class OrderSerializer(serializers.ModelSerializer):
     address_detail = AddressSerializer(source="address", read_only=True)
     customer_name = serializers.CharField(source="customer.name", read_only=True)
     customer_phone = serializers.CharField(source="customer.phone", read_only=True)
+    approved_by_name = serializers.CharField(
+        source="approved_by.name", read_only=True, default=None
+    )
+    needs_approval = serializers.SerializerMethodField()
+
+    def get_needs_approval(self, obj: Order) -> bool:
+        """Whether any part of this order is still hidden from its seller."""
+        return any(
+            f.delivery_status == DeliveryStatus.AWAITING_APPROVAL
+            for f in obj.fulfilments.all()
+        )
 
     class Meta:
         model = Order
@@ -98,6 +109,10 @@ class OrderSerializer(serializers.ModelSerializer):
             "customer_phone",
             "address",
             "address_detail",
+            "needs_approval",
+            "approved_at",
+            "approved_by",
+            "approved_by_name",
             "payment_mode",
             "payment_status",
             "total",

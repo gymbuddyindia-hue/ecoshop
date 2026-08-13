@@ -22,6 +22,7 @@ from apps.ledger.services import record_payment_confirmed
 
 from .models import (
     Address,
+    DeliveryStatus,
     DepartmentUpi,
     Fulfilment,
     Order,
@@ -37,11 +38,11 @@ from .serializers import (
     SellerFulfilmentSerializer,
     ServiceableAreaSerializer,
 )
-from .services import create_order
+from .services import create_order, release_order_to_sellers
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
-CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment"}
+CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve"}
 
 
 class ServiceableAreaViewSet(viewsets.ModelViewSet):
@@ -181,6 +182,28 @@ class OrderViewSet(
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        """Release an order to its sellers.
+
+        Until a controller does this the order is invisible to the farmers in
+        it: the department sees every order first. Any controller may approve,
+        and the one who did is recorded on the order.
+        """
+        order = self.get_object()
+        released = release_order_to_sellers(order, approved_by=request.user)
+        if not released:
+            return Response(
+                {"detail": "This order has already been approved."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        # Re-read it. The release updates the fulfilments through a queryset,
+        # which leaves the copy prefetched by get_object() holding the old
+        # statuses; serializing that would answer "still needs approval" to the
+        # controller who just approved it.
+        fresh = self.get_queryset().get(pk=order.pk)
+        return Response(OrderSerializer(fresh).data)
+
     # --- Money-confirmed events (§6). Razorpay capture will later call the same
     # confirm_payment path via a webhook. ---
 
@@ -238,7 +261,12 @@ class FulfilmentViewSet(
         if user.is_controller:
             return qs
         if user.is_farmer:
-            return qs.filter(seller=user)
+            # A farmer sees their own slices, but never one the office has not
+            # approved yet: an unapproved order is not their work, and telling
+            # them about it early is exactly what approval exists to prevent.
+            return qs.filter(seller=user).exclude(
+                delivery_status=DeliveryStatus.AWAITING_APPROVAL
+            )
         return qs.none()
 
     def update(self, request, *args, **kwargs):

@@ -396,7 +396,13 @@ class FulfilmentTests(OrderFixtureMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.client.force_authenticate(self.customer)
-        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+        order = self.client.post(
+            reverse("orders:order-list"), self.checkout_payload(), format="json"
+        ).data
+        # Fulfilments start hidden from their seller until the office approves
+        # the order, so release it before testing what a farmer can do with one.
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[order["id"]]))
         self.client.force_authenticate(None)
 
     def _farmer_fulfilment(self, farmer):
@@ -485,3 +491,109 @@ class ServiceabilityTests(OrderFixtureMixin, APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
+
+
+class OrderApprovalTests(OrderFixtureMixin, APITestCase):
+    """The office sees every order first. A farmer learns about their part of it
+    only once a controller has approved it."""
+
+    def setUp(self):
+        super().setUp()
+        self.secondary = User.objects.create_user(
+            phone="9000000009", role=Role.SECONDARY_CONTROLLER, password="pass12"
+        )
+        self.client.force_authenticate(self.customer)
+        self.order = Order.objects.get(
+            pk=self.client.post(
+                reverse("orders:order-list"), self.checkout_payload(), format="json"
+            ).data["id"]
+        )
+        self.client.force_authenticate(None)
+
+    def _fulfilments_visible_to(self, user):
+        self.client.force_authenticate(user)
+        return self.client.get(reverse("orders:fulfilment-list")).data["results"]
+
+    def test_new_fulfilments_start_awaiting_approval(self):
+        statuses = set(
+            self.order.fulfilments.values_list("delivery_status", flat=True)
+        )
+        self.assertEqual(statuses, {DeliveryStatus.AWAITING_APPROVAL})
+
+    def test_farmer_cannot_see_an_unapproved_order(self):
+        self.assertEqual(self._fulfilments_visible_to(self.farmer_a), [])
+
+    def test_controller_sees_it_immediately(self):
+        self.client.force_authenticate(self.primary)
+        orders = self.client.get(reverse("orders:order-list")).data["results"]
+        self.assertEqual(len(orders), 1)
+        self.assertTrue(orders[0]["needs_approval"])
+
+    def test_approving_reveals_it_to_the_farmer(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(resp.data["needs_approval"])
+        self.assertEqual(len(self._fulfilments_visible_to(self.farmer_a)), 1)
+
+    def test_approving_releases_every_seller_in_the_order(self):
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(len(self._fulfilments_visible_to(self.farmer_a)), 1)
+        self.assertEqual(len(self._fulfilments_visible_to(self.farmer_b)), 1)
+
+    def test_the_approver_is_recorded(self):
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.approved_by, self.primary)
+        self.assertIsNotNone(self.order.approved_at)
+
+    def test_approving_twice_is_refused_and_keeps_the_first_approver(self):
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.approved_by, self.primary)
+
+    def test_a_farmer_cannot_approve_their_own_order(self):
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_customer_cannot_approve_their_own_order(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_farmer_cannot_start_delivery_before_approval(self):
+        """Not just hidden: unreachable. A farmer who kept an old id cannot act
+        on an order the office has not released."""
+        fulfilment = self.order.fulfilments.get(seller=self.farmer_a)
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.patch(
+            reverse("orders:fulfilment-detail", args=[fulfilment.id]),
+            {"delivery_status": DeliveryStatus.OUT_FOR_DELIVERY},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        fulfilment.refresh_from_db()
+        self.assertEqual(fulfilment.delivery_status, DeliveryStatus.AWAITING_APPROVAL)
+
+    def test_a_farmer_can_deliver_once_approved(self):
+        fulfilment = self.order.fulfilments.get(seller=self.farmer_a)
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.patch(
+            reverse("orders:fulfilment-detail", args=[fulfilment.id]),
+            {"delivery_status": DeliveryStatus.OUT_FOR_DELIVERY},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_the_customer_still_sees_their_own_order_while_it_waits(self):
+        """Their order is not hidden from them; it is only the seller who waits."""
+        self.client.force_authenticate(self.customer)
+        orders = self.client.get(reverse("orders:order-list")).data["results"]
+        self.assertEqual(len(orders), 1)

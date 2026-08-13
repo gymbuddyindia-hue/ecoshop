@@ -17,7 +17,7 @@ from apps.orders.models import Address, PaymentMode, ServiceableArea
 from apps.orders.services import create_order
 
 from .models import Notification, NotificationKind, NotificationPreference
-from .services import notify_order_placed
+from .services import notify_order_placed, notify_order_released
 
 
 class OrderNotificationFixture:
@@ -93,9 +93,19 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
         self.assertIn(self.primary.id, recipients)
         self.assertIn(self.secondary.id, recipients)
 
-    def test_each_seller_in_the_order_is_told(self):
+    def test_no_seller_is_told_when_the_order_arrives(self):
+        """The office vets every order first, so a farmer hears nothing until a
+        controller approves it."""
         order = self.place_order()
         notify_order_placed(order)
+        recipients = set(Notification.objects.values_list("recipient_id", flat=True))
+        self.assertNotIn(self.farmer_a.id, recipients)
+        self.assertNotIn(self.farmer_b.id, recipients)
+
+    def test_approval_is_what_tells_the_sellers(self):
+        order = self.place_order()
+        notify_order_placed(order)
+        notify_order_released(order)
         recipients = set(Notification.objects.values_list("recipient_id", flat=True))
         self.assertIn(self.farmer_a.id, recipients)
         self.assertIn(self.farmer_b.id, recipients)
@@ -107,6 +117,7 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
         )
         order = self.place_order(listings=[self.listing_a])
         notify_order_placed(order)
+        notify_order_released(order)
         self.assertFalse(Notification.objects.filter(recipient=outsider).exists())
 
     def test_the_customer_is_not_told_about_their_own_order(self):
@@ -119,7 +130,7 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
         """A farmer is told what to prepare. What the whole order came to, across
         other farmers' produce, is not their business."""
         order = self.place_order()
-        notify_order_placed(order)
+        notify_order_released(order)
         note = Notification.objects.get(recipient=self.farmer_a)
         self.assertIn("Potato", note.body)
         self.assertNotIn("Tomato", note.body)
@@ -140,7 +151,7 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
     def test_opting_out_stops_the_notification(self):
         NotificationPreference.objects.create(user=self.farmer_a, order_placed=False)
         order = self.place_order()
-        notify_order_placed(order)
+        notify_order_released(order)
         self.assertFalse(Notification.objects.filter(recipient=self.farmer_a).exists())
         # Everyone else is unaffected.
         self.assertTrue(Notification.objects.filter(recipient=self.farmer_b).exists())
@@ -157,19 +168,19 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
         about their own sales."""
         self.assertFalse(NotificationPreference.objects.exists())
         order = self.place_order()
-        notify_order_placed(order)
+        notify_order_released(order)
         self.assertTrue(Notification.objects.filter(recipient=self.farmer_a).exists())
 
     def test_deactivated_seller_is_not_notified(self):
         self.farmer_a.is_active = False
         self.farmer_a.save(update_fields=["is_active"])
         order = self.place_order()
-        notify_order_placed(order)
+        notify_order_released(order)
         self.assertFalse(Notification.objects.filter(recipient=self.farmer_a).exists())
 
-    def test_controller_selling_department_stock_is_told_once(self):
-        """A controller who is also the seller is both audiences. One order, one
-        notification, and it is the controller's view of the whole order."""
+    def test_department_stock_still_notifies_the_office(self):
+        """An order for the department's own produce is an order like any other,
+        and the office hears about it the same way."""
         department = self._listing(self.primary, self.potato, is_department=True)
         order = self.place_order(listings=[department])
         notify_order_placed(order)
@@ -180,7 +191,7 @@ class NotifyOrderPlacedTests(OrderNotificationFixture, TestCase):
     def test_one_notification_each_however_many_items_a_seller_supplies(self):
         second_from_a = self._listing(self.farmer_a, self.tomato)
         order = self.place_order(listings=[self.listing_a, second_from_a])
-        notify_order_placed(order)
+        notify_order_released(order)
         self.assertEqual(Notification.objects.filter(recipient=self.farmer_a).count(), 1)
 
     def test_notifications_start_unread(self):
@@ -208,13 +219,11 @@ class CheckoutRaisesNotificationsTests(OrderNotificationFixture, TransactionTest
         )
         self.build_world()
 
-    def test_placing_an_order_notifies_the_office_and_the_sellers(self):
+    def test_placing_an_order_notifies_the_office_only(self):
+        """The whole point of the change: no farmer is told until approval."""
         self.place_order()
         recipients = set(Notification.objects.values_list("recipient_id", flat=True))
-        self.assertEqual(
-            recipients,
-            {self.primary.id, self.secondary.id, self.farmer_a.id, self.farmer_b.id},
-        )
+        self.assertEqual(recipients, {self.primary.id, self.secondary.id})
 
     def test_a_failed_checkout_notifies_nobody(self):
         """The order rolls back, so on_commit never runs and nobody is told about
@@ -242,6 +251,7 @@ class NotificationApiTests(OrderNotificationFixture, APITestCase):
         self.build_world()
         order = self.place_order()
         notify_order_placed(order)
+        notify_order_released(order)
         self.farmer_note = Notification.objects.get(recipient=self.farmer_a)
 
     def test_a_user_sees_only_their_own(self):
@@ -334,7 +344,7 @@ class NotificationPreferenceApiTests(OrderNotificationFixture, APITestCase):
         self.client.force_authenticate(self.farmer_a)
         self.client.patch(self.url, {"order_placed": False})
         order = self.place_order()
-        notify_order_placed(order)
+        notify_order_released(order)
         self.assertFalse(Notification.objects.filter(recipient=self.farmer_a).exists())
 
     def test_a_user_cannot_change_anyone_elses_settings(self):

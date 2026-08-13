@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { SignOutButton } from '../components/SignOutButton'
 import type { Listing } from '../lib/types'
 
 function statusLabel(s: string): string {
@@ -10,7 +11,7 @@ function statusLabel(s: string): string {
 
 export function MyListings() {
   const nav = useNavigate()
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['my-listings'],
@@ -28,9 +29,7 @@ export function MyListings() {
           <strong>My listings</strong>
           <span>{user?.name || 'Farmer'}</span>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={logout}>
-          Sign out
-        </button>
+        <SignOutButton />
       </header>
 
       <main className="shop-body">

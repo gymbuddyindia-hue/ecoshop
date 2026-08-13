@@ -61,3 +61,16 @@
 .delivery-line + .delivery-line {
   margin-top: 0.35rem;
 }
+
+.head-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-end;
+}
+/* Approvals block farmers from starting work, so they read louder than the
+   money queue. */
+.waiting-chip.is-urgent {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}

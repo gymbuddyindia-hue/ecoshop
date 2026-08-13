@@ -1,12 +1,11 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiList } from '../lib/api'
-import { useAuth } from '../lib/auth'
+import { SignOutButton } from '../components/SignOutButton'
 import type { Section } from '../lib/types'
 
 export function Shop() {
   const nav = useNavigate()
-  const { logout } = useAuth()
   const { data, isLoading, error } = useQuery({
     queryKey: ['sections'],
     queryFn: () => apiList<Section>('/api/catalogue/sections/'),
@@ -19,9 +18,7 @@ export function Shop() {
           <strong>Eco-Shop</strong>
           <span>Makkaraparamba Agricultural Office</span>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={logout}>
-          Sign out
-        </button>
+        <SignOutButton />
       </header>
 
       <main className="shop-body">
