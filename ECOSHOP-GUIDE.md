@@ -1,0 +1,545 @@
+# Eco-Shop: The Complete Guide
+
+**Makkaraparamba Eco Shop**
+Department of Agriculture Development and Farmers' Welfare
+
+Built by GymBuddy India (Sanin Nisar Fahad), Udyam Registration UDYAM-KL-09-0081529
+
+---
+
+This is the full guide to Eco-Shop: what it is, how it works, and exactly what
+each of the three kinds of people using it can do. Read Part 1 first, then the
+part that applies to you.
+
+- **Part 1: How Eco-Shop works.** Everyone should read this. It is short.
+- **Part 2: The office.** For controllers running Eco-Shop from the dashboard.
+- **Part 3: Farmers.** What a seller can do, and what the office does for them.
+- **Part 4: Customers.** What a buyer sees and does.
+- **Part 5: Money.** How every rupee moves, and who is owed what.
+- **Part 6: Delivery charges.** Including the distance system for farmers.
+- **Part 7: Setting up and looking after it.** Technical, for whoever maintains it.
+
+Web address: **https://www.ecoshopkerala.com**
+
+---
+
+# Part 1: How Eco-Shop works
+
+## The one idea to understand
+
+Eco-Shop is a shop that the agricultural office runs on behalf of its farmers.
+Farmers offer produce, customers buy it, and **the office sits in the middle of
+every transaction**. Nothing reaches a customer that the office has not priced,
+and no farmer is given work the office has not approved.
+
+That is not a technical detail. It is the whole design. If you remember one
+thing, remember that the office is in control at every step.
+
+## The three pieces
+
+1. **The app.** One app, used by both customers and farmers. It shows different
+   screens depending on who signs in.
+2. **The dashboard.** A website the office staff use from any computer or phone
+   browser. This is where the department does its work.
+3. **The server.** Holds everything. Both of the above talk to it.
+
+All three are the same system at the same web address. Installing the app is
+just adding that website to a phone's home screen (see Part 4).
+
+## Your data lives on the server, never only on a phone
+
+Every product, order, price, photo and rupee is recorded on the server. A phone
+holds nothing important except the login. So:
+
+- A lost, broken or wiped phone loses no data.
+- Two staff looking at the dashboard see the same live information.
+- Reinstalling and signing in again brings everything back.
+- Backing up the server database (Part 7) backs up everything.
+
+## The three kinds of account
+
+| Role | Who | What they do |
+|---|---|---|
+| **Controller** | Office staff | Run everything: prices, approvals, orders, money |
+| **Farmer** | Local sellers | List produce, deliver their orders, and buy like anyone else |
+| **Customer** | The public | Buy produce |
+
+There are two levels of controller. A **Primary Controller** can do everything
+including creating and removing other office logins. A **Secondary Controller**
+does all the day-to-day work but cannot manage office logins. Keep the number
+of Primary Controllers small.
+
+Roles do not overlap, with one deliberate exception: **a farmer can also buy**,
+because a farmer is a resident of the village before they are a seller. A
+controller cannot buy, on purpose, because the office approves orders and
+handles the money, and the same person should not be on both sides of that.
+
+## The life of an order, start to finish
+
+This is the single most important sequence in Eco-Shop.
+
+1. **A farmer lists produce** in the app, with a photo and a suggested price.
+   Nobody can see or buy it yet.
+2. **The office checks and prices it.** A controller opens the listing, sets
+   the real selling price, and approves it. Only now does it appear in the shop.
+3. **A customer buys it.** They add it to their basket and place the order.
+4. **The order goes to the office, not to the farmer.** The farmer is told
+   nothing yet. The order sits waiting for approval.
+5. **The office approves the order.** Typically the controller phones the
+   farmer first to check the produce really is available.
+6. **Now the farmer is told.** They get a notification and the order appears in
+   their Deliver list. This is the first they hear of it.
+7. **The farmer delivers it** and marks it delivered in the app.
+8. **The customer pays** in cash, or by scanning the department's UPI QR code.
+   Either way the money goes to the department.
+9. **The office confirms the payment**, which writes it into the money ledger.
+10. **The office pays the farmer their share** (90% by default) from the
+    payout sheet.
+
+Steps 4 to 6 are the part people find surprising, so it is worth saying plainly:
+**a farmer never learns about an order until the office releases it to them.**
+That gap exists so the office can ring the farmer, confirm the produce is
+actually there, and stop a bad order before it becomes anyone's problem.
+
+---
+
+# Part 2: The office (controllers)
+
+Everything here happens in the dashboard at **https://www.ecoshopkerala.com**.
+Sign in with your mobile number and password. There is no username.
+
+## Your day, in order
+
+Do these in this order each morning. The first one matters most.
+
+### 1. Approve new orders
+
+**Orders** page. Any order waiting shows in a banner at the top and under the
+"Waiting for approval" filter.
+
+For each one:
+
+1. Look at what was ordered and from whom.
+2. **Phone the farmer** and check the produce is available.
+3. Click **Approve order**.
+
+Approving is what tells the farmer. Until you approve, they know nothing. The
+system records who approved each order and when, and refuses a second approval
+so the record of who vetted it cannot be rewritten.
+
+If an order is a mistake, a prank or otherwise not real, use **Void** instead
+and give a reason. Voiding keeps the record but takes it out of every money
+report. Orders are never deleted, because a gap in the numbering is something
+nobody can account for later.
+
+### 2. Approve produce and set prices
+
+**Listings** page. New produce from farmers arrives as "Pending".
+
+Open a listing and you can:
+
+- Set the **selling price**. The farmer only ever *suggests* a price; the price
+  customers pay is yours alone to set. The system does not let a farmer set it.
+- **Approve** it, which puts it on sale.
+- **Pull** it from sale later. This is a soft delist: the record is kept.
+
+The page shows you what similar produce has actually sold for, to help you price.
+
+### 3. Check photos
+
+**Photo checks** page. When a farmer adds a photo to a listing that is already
+on sale, the photo waits for you before customers see it. Approve or remove it.
+Photos on a listing that is not yet live are reviewed together with the listing.
+
+### 4. Confirm payments
+
+**Orders** page. After a delivery, record what was collected:
+
+- **Cash collected**, for cash on delivery.
+- **Confirm payment**, once the money is actually with the department.
+
+This is what writes the sale into the money ledger and makes the farmer's share
+payable. Until you confirm, nothing is owed to anyone.
+
+## The rest of what you can do
+
+### List produce for a farmer who cannot use the app
+
+**Listings**, then add a listing and choose to list **on behalf of** a farmer.
+The produce is recorded as theirs, so they are paid for it, but it is marked as
+entered by you. Because a controller is the pricing authority, produce you enter
+goes on sale immediately at the price you set.
+
+### Sell the department's own stock
+
+Add a listing marked as **department stock**. It goes on sale immediately at
+your price and is not attributed to any farmer, so no farmer share is owed on it.
+
+### Manage farmers
+
+**Farmers** page.
+
+- **Add a farmer**: name, mobile number, and a password you choose for them.
+  Tell them both. They sign in with the mobile number, not a username.
+- **Pickup address**: where this farmer collects produce from. This decides the
+  delivery charge on what they sell (Part 6). Set it for every farmer.
+- **Deactivate**: a farmer is never deleted, only deactivated, so their past
+  listings and orders survive.
+- **Reset password**: if they forget it.
+
+### Manage customers
+
+**Customers** page. Search, reset a password, and mark an account as a **test
+account**. Orders from a test account are excluded from every money report, so
+the office can try the app without moving a rupee in the accounts.
+
+### Manage office logins
+
+**Controllers** page. Primary Controllers only. Add and remove office staff and
+set whether they are Primary or Secondary.
+
+### Set your delivery areas
+
+**Delivery areas** page. Customers can only have an order delivered to a pincode
+on this list. For each pincode you set:
+
+- **Minimum order for free delivery**, and the **charge** that applies below it.
+- **Where the pincode is** (latitude and longitude), used to price farmers'
+  produce by distance. See Part 6.
+
+### Set the distance charges
+
+**Distance charges** page. The table of what delivery costs over a given
+distance, for produce sold by farmers. See Part 6.
+
+### Set the department UPI
+
+**Settings**. The UPI ID the department is paid into. Farmers' phones show this
+as a QR code at delivery. If it is not set, deliverers cannot show a QR and only
+cash can be collected.
+
+### See the money
+
+**Reports** page. Total sales, what each farmer is owed, and the payout sheet.
+See Part 5.
+
+---
+
+# Part 3: Farmers (sellers)
+
+A farmer uses the same app as a customer. Signing in shows five tabs, because a
+farmer both sells and buys.
+
+| Tab | What it is |
+|---|---|
+| **Shop** | Buy produce, like any customer |
+| **Cart** | Your basket |
+| **Purchases** | Things you have bought |
+| **Listings** | Produce you are selling |
+| **Deliver** | Orders you have to deliver |
+
+The two that matter for selling are **Listings** and **Deliver**. Note they are
+named differently on purpose: "Deliver" is work you owe someone, "Purchases" is
+what you bought. They are never the same list.
+
+## Signing in
+
+Mobile number and password, both given to you by the office. There is no
+username, and you cannot register yourself as a farmer. If you forget the
+password, the office resets it.
+
+## Listing produce
+
+**Listings**, then add. Choose the item, the unit, how much you have, and the
+price you would like. Add a photo.
+
+Then it waits. **The office sets the real price and approves it.** Your price is
+a suggestion, and it is normal for the office to change it. Until they approve,
+nothing is on sale and no customer can see it.
+
+You can only list in the categories farmers are allowed to sell in.
+
+## When you have an order
+
+You will get a notification saying you have a new order. It tells you what to
+prepare, not what the order came to, because the total may include other
+farmers' produce and that is not your business.
+
+The order appears in **Deliver**. It shows you the customer's name, phone number
+and address: enough to deliver, and nothing more.
+
+Collect the money at delivery, either cash or by showing the department's UPI QR
+code from the app, then mark it delivered.
+
+**The money you collect belongs to the department**, including UPI payments,
+which go to the department's UPI ID and not yours. The office pays you your
+share afterwards. See Part 5.
+
+## Buying
+
+You shop exactly like a customer, with one rule: **you cannot buy your own
+produce.** It is hidden from your Shop and refused at checkout. Buying from
+yourself would mean paying the department and being paid most of it back for
+goods that never moved, which would leave an entry in the payout sheet that
+nobody could explain.
+
+You can buy from other farmers and from the department freely.
+
+---
+
+# Part 4: Customers
+
+## Installing it
+
+Open **https://www.ecoshopkerala.com** on the phone. A green box offers to
+install it. Tap **Install**.
+
+It then behaves like an app: an icon on the home screen, opens full screen, and
+you stay signed in. This works on **both Android and iPhone**. On iPhone, if no
+box appears, use the browser's Share button then **Add to Home Screen**.
+
+There is nothing to download from any app store.
+
+## Creating an account
+
+Tap **Create an account**. You need a mobile number, a name and a password. No
+OTP, no email.
+
+## Buying
+
+1. **Shop** shows the produce, grouped into sections.
+2. Tap an item to see the price, who is selling it and the photos.
+3. Add what you want to the **Cart**.
+4. **Checkout**: choose your address, choose delivery or collection, choose how
+   you will pay.
+5. Place the order.
+
+## What happens after you order
+
+Your order goes to the agricultural office first. They check it, often ring the
+seller, and then release it. Only then does the seller start preparing it. This
+is why an order does not move the instant you place it.
+
+**Purchases** shows your orders and their progress, broken down by seller.
+
+## Paying
+
+- **Cash on delivery.**
+- **UPI on delivery**: the person delivering shows a QR code. It is the
+  **department's** QR, not the farmer's.
+
+Online payment before delivery is not available yet.
+
+## Delivery
+
+You can only have an order delivered to a pincode the department serves. If your
+pincode is not on the list, checkout will say so.
+
+You can also choose to **collect it yourself**, in which case there is no
+delivery charge and no minimum order, because nobody is travelling for you.
+
+Delivery charges are explained in Part 6. If your basket has produce from a
+farmer, the exact charge is shown on your order once it is placed, because it
+depends on how far that farmer is from you.
+
+---
+
+# Part 5: How the money works
+
+## The one rule
+
+**All customer money goes to the department first.** Cash, UPI at delivery, and
+online payment later: all of it. A farmer who collects cash or a UPI payment is
+collecting it *on behalf of the department*, not for themselves.
+
+The department then pays each farmer their share. The default share is **90% to
+the farmer, 10% to the department**.
+
+The UPI QR shown at delivery is the department's UPI ID, which is why a farmer
+never needs to give a customer their own.
+
+## The sequence
+
+1. Customer pays at delivery (or the department collects it).
+2. A controller **confirms the payment** in the dashboard.
+3. That writes the sale into the **ledger**, and the farmer's share becomes
+   payable.
+4. The office pays farmers from the **payout sheet** on the Reports page.
+
+Nothing is owed until step 2. Confirming payment is the moment a delivery
+becomes money.
+
+## Reports
+
+The **Reports** page shows total sales, the department's share, what each farmer
+is owed, and a payout sheet you can export.
+
+Two things are deliberately kept out of every report: **voided orders** and
+orders from **test accounts**. So trying the app out never moves a rupee in the
+department's accounts.
+
+---
+
+# Part 6: Delivery charges
+
+There are two systems, because there are two kinds of seller.
+
+## For the department's own stock
+
+Priced **per pincode**. The department's shop does not move, so the customer's
+pincode is enough to say what the trip costs. On the **Delivery areas** page,
+each pincode has:
+
+- A **minimum order** for free delivery.
+- A **charge** that applies below that minimum.
+
+Both default to zero, which means free delivery with no minimum.
+
+## For a farmer's produce
+
+Priced **by distance**, because farmers are in different places. A farmer 2 km
+away and a farmer 30 km away are two different journeys.
+
+The **Distance charges** page holds the department's table, for example:
+
+| Distance | Minimum order | Charge below it |
+|---|---|---|
+| 0 to 5 km | ₹100 | ₹20 |
+| 5 to 15 km | ₹200 | ₹40 |
+| 15 km and above | ₹250 | ₹50 |
+
+A band runs from its lower figure up to **but not including** its upper one, so
+0-5 and 5-15 fit together exactly with no gap and no overlap. Leave the last
+band's upper figure empty so it covers every longer distance.
+
+The page warns you if your bands leave a gap, overlap, or do not cover
+everything. Take those warnings seriously: a gap means an order that falls into
+it is charged nothing at all, and nobody notices until a farmer queries a payout.
+
+## Charged per seller, then added up
+
+If a customer buys from two farmers at once, **each farmer's part is charged
+separately** and the two are added together. Each farmer's minimum spend is
+judged against their own part, not the whole order.
+
+So a ₹160 order from the near farmer can be free while a ₹30 side order from a
+farmer five times farther still carries its charge. That is intended: reaching
+free delivery with one farmer should not carry another farmer's trip for free.
+
+The customer sees the breakdown on their order, per seller, with the distance.
+
+## Turning distance charging on
+
+It is **off until you set three things up**, in this order. Until then every
+order is charged exactly as it was before, which is the safe default.
+
+1. **Delivery areas**: add the latitude and longitude for each pincode. Open
+   Google Maps, right click the place, and click the numbers at the top of the
+   menu to copy them.
+2. **Farmers**: set each farmer's pickup pincode. It must be a pincode that is
+   on the Delivery areas list and has its location recorded.
+3. **Distance charges**: add the bands.
+
+If any piece is missing for a given farmer, their produce quietly falls back to
+the customer's pincode terms. Nothing breaks; it just is not distance-priced yet.
+
+## A note on the distances
+
+The distance used is a straight line, not the road distance. Roads are longer,
+typically by about a fifth in this terrain. That is a known and consistent bias,
+and you should set the band prices knowing it. It also errs in the customer's
+favour, which is the right way round to be wrong.
+
+---
+
+# Part 7: Setting up and looking after it
+
+Technical. For whoever maintains Eco-Shop, not for daily office use.
+
+## What runs where
+
+| Piece | Where | Notes |
+|---|---|---|
+| Code | GitHub, `SNF1/ecoshop` | |
+| Server and dashboard | Render | Free tier sleeps after 15 minutes idle |
+| Database | Neon | Free tier, does not expire |
+| Domain | `ecoshopkerala.com` | `www` is the canonical host |
+
+**The database is on Neon, not Render, on purpose.** Render's free database is
+deleted 30 days after it is created, which took the site down once during setup.
+Never move it back.
+
+**`www` is the canonical host.** `ecoshopkerala.com` redirects to
+`www.ecoshopkerala.com`. Anything that talks to the API must point at the `www`
+address, because a redirect across hosts drops the login token and requests
+arrive unauthenticated.
+
+## The free tier sleeps
+
+After about 15 minutes with no traffic the server stops, and the next request
+takes 30 to 50 seconds to wake it. Fine for a pilot. For a public service, a
+first-time user who waits 50 seconds on a blank screen concludes it is broken.
+Move to the cheapest paid Render tier before promoting it widely.
+
+## Backups: read this one
+
+The database holds **everything**: logins, farmers, the catalogue, every order,
+the money ledger and the produce photos. Free database plans do not include
+backups you can rely on, so backups are your job.
+
+- **Take a copy at least monthly**, and always before any big change. Open the
+  `scripts` folder and double-click `Backup Database.cmd`. Paste in the same
+  connection string as `DATABASE_URL` in Render when it asks. Nothing appears
+  on screen as you paste; that is normal.
+- **Keep a copy off the machine.** A backup only on the computer that dies is
+  not a backup.
+- **Rehearse a restore.** A backup nobody has ever restored is a rumour, not a
+  plan. This has not been done yet and should be.
+
+## Security
+
+A full audit against a seven-point pre-release checklist is in
+[docs/security-audit.md](docs/security-audit.md). Two items are still open and
+neither can be fixed in code:
+
+- **Nothing watches the logs.** Failed logins are recorded and accounts lock
+  after five failures, but no alert would wake anyone if someone attacked the
+  login endpoint tonight.
+- **The restore has never been rehearsed** (above).
+
+## The Django admin
+
+`https://www.ecoshopkerala.com/admin/` is the framework's raw database editor.
+It is **not** the dashboard, and office staff should never need it. It bypasses
+every business rule: deleting a row there really deletes it, skipping the soft
+delete and voiding logic. Treat it as a developer's back door. Only controllers
+can reach it.
+
+## The Android app
+
+There is a native Android app, signed and built, but **Eco-Shop is delivered as
+an installable website (a PWA)**, which works on both Android and iPhone and
+needs no app store. The app files are kept for the future.
+
+If the Play Store route is ever revived, the relevant notes and the target API
+level requirement are in
+[docs/custom-domain-and-play-launch.md](docs/custom-domain-and-play-launch.md).
+
+## Deploying a change
+
+Push to `master`. Render rebuilds and runs migrations automatically. Setup,
+environment variables and first-run steps are in [HANDOVER.md](HANDOVER.md).
+
+## Online payments
+
+Razorpay is planned but not enabled. Prepaid checkout is refused by the server
+until it is, and the option is hidden in the app.
+
+---
+
+# Getting help
+
+Contact GymBuddy India (Sanin Nisar Fahad).
+
+When reporting a problem, say what you were doing, what you expected, and what
+happened instead. If it involves an order, include the order number.

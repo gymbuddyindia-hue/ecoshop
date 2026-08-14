@@ -4,7 +4,14 @@
 **Prepared by:** GymBuddy India
 **About:** Eco-Shop is a mobile marketplace where local farmers list produce, customers buy it, and the office controls listings, deliveries and money.
 
-This guide contains everything the department needs to take Eco-Shop live and run it.
+This guide covers **setting up and maintaining** the server: deployment,
+environment variables, backups and security.
+
+> **Looking for how to use Eco-Shop?** Read
+> **[ECOSHOP-GUIDE.md](ECOSHOP-GUIDE.md)** instead. That is the complete guide
+> to what the office, farmers and customers each do, how orders and money flow,
+> and how delivery charges work. It is the one to give to office staff. This
+> document is for whoever looks after the server.
 
 ---
 
@@ -16,7 +23,8 @@ GymBuddy India has already completed the technical setup. As of this guide:
 - **Photo storage is on** (photos are saved in the database and survive updates).
 - **The privacy policy is live** at **`https://www.ecoshopkerala.com/privacy/`**.
 - **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8), with no Play Store needed. This is the fastest way to launch.
-- **The Android app is also built and signed**, ready to publish to the Play Store when you are. You have two files:
+- **Eco-Shop is delivered as an installable website (a PWA)**, which works on both Android and iPhone with no app store. That is the launch route; the Play Store is not being used.
+- **A native Android app is also built and signed**, kept for the future. You have two files:
   - **`Eco-Shop-v0.3.aab`** the file you upload to the Google Play Store.
   - **`Eco-Shop-v0.3.apk`** an installable copy for testing on an Android phone right now.
 
