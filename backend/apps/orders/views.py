@@ -37,12 +37,13 @@ from .serializers import (
     OrderSerializer,
     SellerFulfilmentSerializer,
     ServiceableAreaSerializer,
+    VoidOrderSerializer,
 )
-from .services import create_order, release_order_to_sellers
+from .services import create_order, release_order_to_sellers, void_order
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
-CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve"}
+CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve", "void"}
 
 
 class ServiceableAreaViewSet(viewsets.ModelViewSet):
@@ -179,6 +180,7 @@ class OrderViewSet(
             address=serializer.validated_data["address"],
             payment_mode=serializer.validated_data["payment_mode"],
             items=serializer.validated_data["items"],
+            fulfilment_method=serializer.validated_data["fulfilment_method"],
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
@@ -204,6 +206,23 @@ class OrderViewSet(
         fresh = self.get_queryset().get(pk=order.pk)
         return Response(OrderSerializer(fresh).data)
 
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        """Write an order off: a prank, a mistake, or a scam.
+
+        The order is kept and marked, never deleted, so the department can show
+        what was cancelled and by whom. Undelivered stock goes back on sale, and
+        the order leaves every money report.
+        """
+        order = self.get_object()
+        serializer = VoidOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        void_order(order, voided_by=request.user, reason=serializer.validated_data["reason"])
+        # Re-read: the fulfilments were cancelled through a queryset, so the copy
+        # loaded above still holds their old statuses.
+        fresh = self.get_queryset().get(pk=order.pk)
+        return Response(OrderSerializer(fresh).data)
+
     # --- Money-confirmed events (§6). Razorpay capture will later call the same
     # confirm_payment path via a webhook. ---
 
@@ -212,6 +231,11 @@ class OrderViewSet(
         """COD-cash: mark cash collected at the door — awaiting deposit, not yet
         in the ledger (§6, §8). The ledger row is written only on reconcile."""
         order = self.get_object()
+        if order.is_void:
+            return Response(
+                {"detail": "This order has been voided. No money is due on it."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if order.payment_mode != PaymentMode.COD_CASH:
             return Response(
                 {"detail": "Only COD-cash orders have a cash-collection step."},
@@ -226,6 +250,11 @@ class OrderViewSet(
         """Money confirmed (prepaid captured / UPI confirmed / cash reconciled):
         write the immutable ledger entries and settle the order's status."""
         order = self.get_object()
+        if order.is_void:
+            return Response(
+                {"detail": "This order has been voided. No money is due on it."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         entries = record_payment_confirmed(
             order, payment_ref=request.data.get("payment_ref", "")
         )

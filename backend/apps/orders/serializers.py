@@ -12,6 +12,7 @@ from .models import (
     DeliveryStatus,
     DepartmentUpi,
     Fulfilment,
+    FulfilmentMethod,
     Order,
     OrderItem,
     PaymentMode,
@@ -39,7 +40,10 @@ class AddressSerializer(serializers.ModelSerializer):
 class ServiceableAreaSerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceableArea
-        fields = ["id", "pincode", "place_name", "is_active", "created_at"]
+        fields = [
+            "id", "pincode", "place_name", "is_active",
+            "minimum_order_value", "delivery_charge", "created_at",
+        ]
         read_only_fields = ["id", "created_at"]
 
 
@@ -88,6 +92,9 @@ class OrderSerializer(serializers.ModelSerializer):
     address_detail = AddressSerializer(source="address", read_only=True)
     customer_name = serializers.CharField(source="customer.name", read_only=True)
     customer_phone = serializers.CharField(source="customer.phone", read_only=True)
+    voided_by_name = serializers.CharField(
+        source="voided_by.name", read_only=True, default=None
+    )
     approved_by_name = serializers.CharField(
         source="approved_by.name", read_only=True, default=None
     )
@@ -115,7 +122,15 @@ class OrderSerializer(serializers.ModelSerializer):
             "approved_by_name",
             "payment_mode",
             "payment_status",
+            "fulfilment_method",
+            "items_total",
+            "delivery_charge",
             "total",
+            "is_test",
+            "is_void",
+            "void_reason",
+            "voided_at",
+            "voided_by_name",
             "created_at",
             "fulfilments",
         ]
@@ -134,6 +149,12 @@ class CheckoutSerializer(serializers.Serializer):
 
     address = serializers.PrimaryKeyRelatedField(queryset=Address.objects.all())
     payment_mode = serializers.ChoiceField(choices=PaymentMode.choices)
+    # Delivered unless the customer says they are collecting it themselves. The
+    # delivery charge is worked out on the server from this and the pincode, so
+    # nothing here decides what anyone is charged.
+    fulfilment_method = serializers.ChoiceField(
+        choices=FulfilmentMethod.choices, default=FulfilmentMethod.DELIVERY
+    )
     items = CheckoutItemSerializer(many=True, allow_empty=False)
 
     def validate_address(self, address: Address) -> Address:
@@ -185,3 +206,16 @@ class SellerFulfilmentSerializer(FulfilmentItemsMixin):
         read_only_fields = [
             f for f in fields if f not in {"delivery_status", "assigned_to"}
         ]
+
+
+class VoidOrderSerializer(serializers.Serializer):
+    """Writing an order off. The reason is required and kept on the record: the
+    department has to be able to say why a sale was cancelled."""
+
+    reason = serializers.CharField(max_length=255)
+
+    def validate_reason(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Please give a reason for voiding this order.")
+        return cleaned

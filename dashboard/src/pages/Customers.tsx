@@ -27,6 +27,17 @@ export function Customers() {
     onSuccess: refresh,
   })
 
+  // Marks an account used to try the app out. Orders it places from then on are
+  // recorded as tests and stay out of the ledger, the reports and the payouts.
+  const toggleTest = useMutation({
+    mutationFn: (c: Customer) =>
+      api(`/api/customers/${c.id}/`, {
+        method: 'PATCH',
+        body: { is_test_account: !c.is_test_account },
+      }),
+    onSuccess: refresh,
+  })
+
   const customers = data ?? []
 
   return (
@@ -35,7 +46,8 @@ export function Customers() {
         <div>
           <h1>Customers</h1>
           <p className="muted">
-            Look up a customer to reset a forgotten password, or deactivate an account.
+            Look up a customer to reset a forgotten password, or deactivate an account. Mark an
+            account as a test one to keep its orders out of every money report.
           </p>
         </div>
       </header>
@@ -71,6 +83,7 @@ export function Customers() {
                   <span className={`pill ${c.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {c.is_active ? 'Active' : 'Inactive'}
                   </span>
+                  {c.is_test_account && <span className="tag-test">Test account</span>}
                 </td>
                 <td className="row-actions">
                   <button className="btn btn-ghost btn-sm" onClick={() => setResetting(c)}>
@@ -82,6 +95,14 @@ export function Customers() {
                     disabled={toggleActive.isPending}
                   >
                     {c.is_active ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => toggleTest.mutate(c)}
+                    disabled={toggleTest.isPending}
+                    title="Orders from a test account are excluded from every money report"
+                  >
+                    {c.is_test_account ? 'Treat as real' : 'Mark as test'}
                   </button>
                 </td>
               </tr>

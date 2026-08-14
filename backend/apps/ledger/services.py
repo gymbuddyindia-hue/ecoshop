@@ -56,6 +56,12 @@ def record_payment_confirmed(order, payment_ref: str = "") -> list[LedgerEntry]:
     if LedgerEntry.objects.filter(order=order).exists():
         return []
 
+    # A voided order was never a real sale, and a test order was the office
+    # trying the app. Neither is the department's money, and the ledger is
+    # append-only, so the time to keep them out is before anything is written.
+    if not order.counts_for_money:
+        return []
+
     ratio = get_effective_ratio(order.created_at)
     if ratio is None:
         raise ValueError("No commission ratio is in effect for this order.")
