@@ -22,11 +22,11 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class FarmerSerializer(serializers.ModelSerializer):
-    """Read view of a farmer for the controllers' management screen."""
+    """Read view of a farmer or customer for the controllers' management screen."""
 
     class Meta:
         model = User
-        fields = ["id", "phone", "name", "is_active", "created_at"]
+        fields = ["id", "phone", "name", "is_active", "is_test_account", "created_at"]
         read_only_fields = fields
 
 
@@ -39,6 +39,9 @@ class FarmerWriteSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, min_length=6, required=False)
     is_active = serializers.BooleanField(required=False)
+    # Marks an account the office uses to try the app. Orders it places from now
+    # on are recorded as tests and stay out of every money report.
+    is_test_account = serializers.BooleanField(required=False)
 
     def validate_phone(self, value: str) -> str:
         try:
@@ -79,7 +82,9 @@ class FarmerWriteSerializer(serializers.Serializer):
         instance.name = validated_data.get("name", instance.name)
         if "is_active" in validated_data:
             instance.is_active = validated_data["is_active"]
-        instance.save(update_fields=["name", "is_active"])
+        if "is_test_account" in validated_data:
+            instance.is_test_account = validated_data["is_test_account"]
+        instance.save(update_fields=["name", "is_active", "is_test_account"])
         return instance
 
     def to_representation(self, instance: User):

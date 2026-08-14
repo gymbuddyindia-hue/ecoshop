@@ -8,6 +8,8 @@ historic orders.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -28,6 +30,13 @@ class PaymentStatus(models.TextChoices):
     RECONCILED = "reconciled", "Reconciled at department"
     FAILED = "failed", "Failed"
     REFUNDED = "refunded", "Refunded"
+
+
+class FulfilmentMethod(models.TextChoices):
+    DELIVERY = "delivery", "Delivered to the customer"
+    # The customer buys in the app and collects it themselves. No delivery
+    # charge applies, and no minimum, because nobody is travelling for them.
+    PICKUP = "pickup", "Collected by the customer"
 
 
 class DeliveryStatus(models.TextChoices):
@@ -78,9 +87,45 @@ class Order(models.Model):
     payment_status = models.CharField(
         max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING
     )
+    fulfilment_method = models.CharField(
+        max_length=20, choices=FulfilmentMethod.choices, default=FulfilmentMethod.DELIVERY
+    )
+    # What the produce came to, before any delivery charge.
+    items_total = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00"),
+        validators=[MinValueValidator(0)],
+    )
+    # Charged when the produce total falls below the pincode's minimum. It is a
+    # department fee, not produce income: no farmer has a share of it, which is
+    # why it is recorded here and never as a ledger line.
+    delivery_charge = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00"),
+        validators=[MinValueValidator(0)],
+    )
+    # What the customer pays: items_total + delivery_charge.
     total = models.DecimalField(
         max_digits=12, decimal_places=2, validators=[MinValueValidator(0)]
     )
+
+    # Placed from an account the office marked as a test. Copied from the
+    # customer at checkout rather than read live, so an account being flagged or
+    # unflagged later never rewrites what past orders were.
+    is_test = models.BooleanField(default=False)
+
+    # Written off by a controller: a prank, a mistake, or a scam. The order is
+    # kept, because deleting it would leave a hole in the numbering that nobody
+    # could explain, and it is excluded from every money report instead.
+    is_void = models.BooleanField(default=False)
+    void_reason = models.CharField(max_length=255, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="orders_voided",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     # Who in the office released this order to its sellers, and when. Kept as a
@@ -103,6 +148,16 @@ class Order(models.Model):
 
     def __str__(self) -> str:
         return f"Order #{self.pk} by {self.customer}"
+
+    @property
+    def counts_for_money(self) -> bool:
+        """Whether this order belongs in the department's accounts.
+
+        The single place that rule is written down. A voided order was never a
+        real sale, and a test order was the office trying the app; neither should
+        reach the ledger, the reports, or a farmer's payout.
+        """
+        return not (self.is_void or self.is_test)
 
 
 class Fulfilment(models.Model):
@@ -156,12 +211,38 @@ class ServiceableArea(models.Model):
 
     Checkout is refused for any address whose pincode is not an active serviceable
     area. Controllers manage this list from the dashboard.
+
+    Each pincode carries its own delivery terms, because a village 20 minutes
+    away does not cost the same to reach as one an hour away: order at least
+    minimum_order_value and delivery is free, order less and delivery_charge is
+    added. Both default to zero, which means free delivery with no minimum, so a
+    pincode nobody has configured behaves exactly as it did before.
     """
 
     pincode = models.CharField(max_length=10, unique=True)
     place_name = models.CharField(max_length=120, blank=True)
     is_active = models.BooleanField(default=True)
+    minimum_order_value = models.DecimalField(
+        "Minimum order for free delivery (INR)",
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(0)],
+    )
+    delivery_charge = models.DecimalField(
+        "Delivery charge below the minimum (INR)",
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(0)],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def charge_for(self, items_total: Decimal) -> Decimal:
+        """What delivery costs on an order of this size to this pincode."""
+        if items_total >= self.minimum_order_value:
+            return Decimal("0.00")
+        return self.delivery_charge
 
     class Meta:
         ordering = ["pincode"]

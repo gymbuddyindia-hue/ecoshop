@@ -13,7 +13,14 @@ from apps.accounts.models import Role, User
 from apps.catalogue.models import CatalogueItem, Section, Unit
 from apps.listings.models import Listing, ListingStatus
 
-from .models import Address, DeliveryStatus, Order, OrderItem, PaymentMode
+from .models import (
+    Address,
+    DeliveryStatus,
+    Order,
+    OrderItem,
+    PaymentMode,
+    ServiceableArea,
+)
 
 
 class OrderFixtureMixin:
@@ -597,3 +604,365 @@ class OrderApprovalTests(OrderFixtureMixin, APITestCase):
         self.client.force_authenticate(self.customer)
         orders = self.client.get(reverse("orders:order-list")).data["results"]
         self.assertEqual(len(orders), 1)
+
+
+class DeliveryChargeTests(OrderFixtureMixin, APITestCase):
+    """Each pincode sets its own minimum order and delivery charge. Spend the
+    minimum and delivery is free; spend less and the charge is added."""
+
+    def setUp(self):
+        super().setUp()
+        self.area = ServiceableArea.objects.get(pincode="676301")
+        self.area.minimum_order_value = Decimal("250.00")
+        self.area.delivery_charge = Decimal("40.00")
+        self.area.save()
+        self.client.force_authenticate(self.customer)
+
+    def _order(self, qty):
+        return self.client.post(
+            reverse("orders:order-list"),
+            self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": qty}]),
+            format="json",
+        )
+
+    def test_below_the_minimum_is_charged(self):
+        resp = self._order("2")
+        self.assertEqual(Decimal(resp.data["items_total"]), Decimal("80.00"))
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("40.00"))
+        self.assertEqual(Decimal(resp.data["total"]), Decimal("120.00"))
+
+    def test_reaching_the_minimum_is_free(self):
+        resp = self._order("7")
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("0.00"))
+        self.assertEqual(Decimal(resp.data["total"]), Decimal("280.00"))
+
+    def test_exactly_the_minimum_is_free(self):
+        """The boundary a customer is most likely to land on deliberately."""
+        self.area.minimum_order_value = Decimal("80.00")
+        self.area.save()
+        resp = self._order("2")
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("0.00"))
+
+    def test_an_unconfigured_pincode_charges_nothing(self):
+        """Defaults are zero, so a pincode nobody has set up behaves as before."""
+        self.area.minimum_order_value = Decimal("0.00")
+        self.area.delivery_charge = Decimal("0.00")
+        self.area.save()
+        resp = self._order("1")
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("0.00"))
+
+    def test_the_charge_is_not_taken_from_the_client(self):
+        """What a customer pays is never something their phone decides."""
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "2"}])
+        payload["delivery_charge"] = "0.00"
+        payload["total"] = "80.00"
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("40.00"))
+        self.assertEqual(Decimal(resp.data["total"]), Decimal("120.00"))
+
+    def test_each_pincode_has_its_own_terms(self):
+        # 676509 is seeded by a data migration, so configure it rather than add it.
+        far, _ = ServiceableArea.objects.get_or_create(
+            pincode="676509", defaults={"place_name": "Far village"}
+        )
+        far.is_active = True
+        far.minimum_order_value = Decimal("500.00")
+        far.delivery_charge = Decimal("90.00")
+        far.save()
+        far_address = Address.objects.create(
+            customer=self.customer, label="Far", line="Far house",
+            pincode=far.pincode, phone="9000000004",
+        )
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "2"}])
+        payload["address"] = far_address.id
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("90.00"))
+
+    def test_the_delivery_charge_is_not_a_ledger_line(self):
+        """It is a department fee, not produce income, so no farmer has a share
+        of it and it never enters the hash-chained ledger."""
+        resp = self._order("2")
+        order = Order.objects.get(pk=resp.data["id"])
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-confirm-payment", args=[order.id]))
+        booked = sum(e.gross_amount for e in order.ledger_entries.all())
+        self.assertEqual(booked, Decimal("80.00"))
+
+    def test_controllers_set_the_terms(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.patch(
+            reverse("orders:serviceablearea-detail", args=[self.area.id]),
+            {"minimum_order_value": "300.00", "delivery_charge": "55.00"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.area.refresh_from_db()
+        self.assertEqual(self.area.minimum_order_value, Decimal("300.00"))
+
+    def test_a_customer_cannot_set_the_terms(self):
+        resp = self.client.patch(
+            reverse("orders:serviceablearea-detail", args=[self.area.id]),
+            {"delivery_charge": "0.00"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class PickupOrderTests(OrderFixtureMixin, APITestCase):
+    """The customer buys in the app and collects it themselves."""
+
+    def setUp(self):
+        super().setUp()
+        area = ServiceableArea.objects.get(pincode="676301")
+        area.minimum_order_value = Decimal("250.00")
+        area.delivery_charge = Decimal("40.00")
+        area.save()
+        self.client.force_authenticate(self.customer)
+
+    def _pickup(self, **extra):
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
+        payload["fulfilment_method"] = "pickup"
+        payload.update(extra)
+        return self.client.post(reverse("orders:order-list"), payload, format="json")
+
+    def test_collecting_is_never_charged_for_delivery(self):
+        """Nobody is travelling, so the minimum does not apply either."""
+        resp = self._pickup()
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(resp.data["delivery_charge"]), Decimal("0.00"))
+        self.assertEqual(Decimal(resp.data["total"]), Decimal("40.00"))
+
+    def test_collection_works_outside_the_delivery_areas(self):
+        """Someone willing to travel to the office is not limited by where the
+        department delivers."""
+        outside = Address.objects.create(
+            customer=self.customer, label="Away", line="Another district",
+            pincode="999999", phone="9000000004",
+        )
+        resp = self._pickup(address=outside.id)
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+    def test_delivery_outside_the_areas_is_still_refused(self):
+        outside = Address.objects.create(
+            customer=self.customer, label="Away", line="Another district",
+            pincode="999999", phone="9000000004",
+        )
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
+        payload["address"] = outside.id
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_defaults_to_delivery_when_not_said(self):
+        """Older clients that do not send the field must keep working."""
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.data["fulfilment_method"], "delivery")
+
+    def test_the_money_still_goes_through_the_department(self):
+        """Collection changes who carries the produce, not who holds the money."""
+        resp = self._pickup()
+        order = Order.objects.get(pk=resp.data["id"])
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-confirm-payment", args=[order.id]))
+        self.assertTrue(order.ledger_entries.exists())
+
+
+class VoidOrderTests(OrderFixtureMixin, APITestCase):
+    """Writing off an order that was a prank, a mistake, or a scam."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.customer)
+        self.order = Order.objects.get(
+            pk=self.client.post(
+                reverse("orders:order-list"), self.checkout_payload(), format="json"
+            ).data["id"]
+        )
+        self.client.force_authenticate(self.primary)
+
+    def _void(self, reason="Prank order, customer denies placing it"):
+        return self.client.post(
+            reverse("orders:order-void", args=[self.order.id]), {"reason": reason}
+        )
+
+    def test_a_controller_can_void_an_order(self):
+        resp = self._void()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertTrue(self.order.is_void)
+
+    def test_who_voided_it_and_why_is_recorded(self):
+        self._void(reason="Duplicate of order 12")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.voided_by, self.primary)
+        self.assertEqual(self.order.void_reason, "Duplicate of order 12")
+        self.assertIsNotNone(self.order.voided_at)
+
+    def test_a_reason_is_required(self):
+        resp = self._void(reason="   ")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_void)
+
+    def test_the_stock_goes_back(self):
+        """Nothing was really sold, so the produce is available again."""
+        self.listing_a.refresh_from_db()
+        after_order = self.listing_a.stock_qty
+        self._void()
+        self.listing_a.refresh_from_db()
+        self.assertEqual(self.listing_a.stock_qty, after_order + Decimal("2"))
+
+    def test_an_item_that_sold_out_can_sell_again(self):
+        sold_out = self._listing(self.farmer_a, self.potato, price="40.00", stock="2")
+        self.client.force_authenticate(self.customer)
+        order = Order.objects.get(
+            pk=self.client.post(
+                reverse("orders:order-list"),
+                self.checkout_payload(items=[{"listing": sold_out.id, "qty": "2"}]),
+                format="json",
+            ).data["id"]
+        )
+        sold_out.refresh_from_db()
+        self.assertEqual(sold_out.status, ListingStatus.OUT_OF_STOCK)
+
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-void", args=[order.id]), {"reason": "Scam"})
+        sold_out.refresh_from_db()
+        self.assertEqual(sold_out.status, ListingStatus.LIVE)
+        self.assertEqual(sold_out.stock_qty, Decimal("2"))
+
+    def test_delivered_produce_does_not_come_back(self):
+        """If a farmer has already handed produce over it is gone, whatever the
+        office decides about the money."""
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        fulfilment = self.order.fulfilments.first()
+        self.client.patch(
+            reverse("orders:fulfilment-detail", args=[fulfilment.id]),
+            {"delivery_status": DeliveryStatus.DELIVERED},
+        )
+        listing = fulfilment.items.first().listing
+        listing.refresh_from_db()
+        before = listing.stock_qty
+        self._void()
+        listing.refresh_from_db()
+        self.assertEqual(listing.stock_qty, before)
+
+    def test_the_fulfilments_are_cancelled(self):
+        self._void()
+        statuses = set(self.order.fulfilments.values_list("delivery_status", flat=True))
+        self.assertEqual(statuses, {DeliveryStatus.CANCELLED})
+
+    def test_a_voided_order_never_reaches_the_ledger(self):
+        self._void()
+        resp = self.client.post(
+            reverse("orders:order-confirm-payment", args=[self.order.id])
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(self.order.ledger_entries.exists())
+
+    def test_an_order_already_in_the_ledger_cannot_be_voided(self):
+        """The ledger is append-only, so the way back is a refund, not an edit."""
+        self.client.post(reverse("orders:order-confirm-payment", args=[self.order.id]))
+        resp = self._void()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_void)
+
+    def test_voiding_twice_is_refused(self):
+        self._void()
+        resp = self._void()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_voided_order_cannot_be_approved(self):
+        self._void()
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_farmer_cannot_void_an_order(self):
+        self.client.force_authenticate(self.farmer_a)
+        resp = self._void()
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_customer_cannot_void_their_own_order(self):
+        self.client.force_authenticate(self.customer)
+        resp = self._void()
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_the_response_shows_the_order_as_voided(self):
+        """The dashboard reads this straight back, so it must not be the copy
+        loaded before the fulfilments were cancelled."""
+        data = self._void().data
+        self.assertTrue(data["is_void"])
+        self.assertEqual(
+            {f["delivery_status"] for f in data["fulfilments"]},
+            {DeliveryStatus.CANCELLED},
+        )
+
+
+class TestAccountTests(OrderFixtureMixin, APITestCase):
+    """An account the office uses to try the app. Its orders never count."""
+
+    def setUp(self):
+        super().setUp()
+        self.customer.is_test_account = True
+        self.customer.save(update_fields=["is_test_account"])
+
+    def _place(self):
+        self.client.force_authenticate(self.customer)
+        return Order.objects.get(
+            pk=self.client.post(
+                reverse("orders:order-list"), self.checkout_payload(), format="json"
+            ).data["id"]
+        )
+
+    def test_an_order_from_a_test_account_is_marked(self):
+        self.assertTrue(self._place().is_test)
+
+    def test_a_real_account_places_real_orders(self):
+        self.client.force_authenticate(self.other_customer)
+        address = Address.objects.create(
+            customer=self.other_customer, label="Home", line="Somewhere",
+            pincode="676301", phone="9000000005",
+        )
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
+        payload["address"] = address.id
+        order = Order.objects.get(
+            pk=self.client.post(reverse("orders:order-list"), payload, format="json").data["id"]
+        )
+        self.assertFalse(order.is_test)
+
+    def test_a_test_order_writes_nothing_to_the_ledger(self):
+        order = self._place()
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-confirm-payment", args=[order.id]))
+        self.assertFalse(order.ledger_entries.exists())
+
+    def test_the_flag_is_copied_at_checkout_not_read_later(self):
+        """Unflagging the account must not turn past test orders into real ones."""
+        order = self._place()
+        self.customer.is_test_account = False
+        self.customer.save(update_fields=["is_test_account"])
+        order.refresh_from_db()
+        self.assertTrue(order.is_test)
+
+    def test_orders_placed_before_flagging_stay_real(self):
+        self.customer.is_test_account = False
+        self.customer.save(update_fields=["is_test_account"])
+        order = self._place()
+        self.assertFalse(order.is_test)
+
+    def test_a_controller_can_flag_an_account(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.patch(
+            reverse("customer-detail", args=[self.other_customer.id]),
+            {"is_test_account": True},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.other_customer.refresh_from_db()
+        self.assertTrue(self.other_customer.is_test_account)
+
+    def test_a_customer_cannot_flag_themselves(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.patch(
+            reverse("customer-detail", args=[self.customer.id]),
+            {"is_test_account": False},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)

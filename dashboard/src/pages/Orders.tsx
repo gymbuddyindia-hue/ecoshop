@@ -18,7 +18,14 @@ import './orders.css'
  * built from. Nothing else in the product writes them.
  */
 
-type Filter = 'all' | 'to_approve' | 'to_collect' | 'to_confirm' | 'undelivered' | 'settled'
+type Filter =
+  | 'all'
+  | 'to_approve'
+  | 'to_collect'
+  | 'to_confirm'
+  | 'undelivered'
+  | 'settled'
+  | 'written_off'
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -27,6 +34,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'to_confirm', label: 'Money to confirm' },
   { value: 'undelivered', label: 'Not delivered yet' },
   { value: 'settled', label: 'Settled' },
+  { value: 'written_off', label: 'Written off' },
 ]
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -84,13 +92,27 @@ function isDelivered(order: ControllerOrder): boolean {
 
 /** Cash taken at the door but not yet handed in at the office. */
 function needsCashCollection(order: ControllerOrder): boolean {
+  if (order.is_void) return false
   return order.payment_mode === 'cod_cash' && order.payment_status === 'pending'
 }
 
 /** Money in hand and ready to be booked into the ledger. */
 function needsConfirmation(order: ControllerOrder): boolean {
+  if (order.is_void) return false
   if (order.payment_status === 'awaiting_deposit') return true
   return order.payment_mode !== 'cod_cash' && order.payment_status === 'pending'
+}
+
+/**
+ * Whether writing this order off is still possible.
+ *
+ * Once its money is in the ledger it is not: the ledger is append-only, so the
+ * way back from a booked sale is a refund the department records, not a quiet
+ * edit here. Confirmed payment is the visible sign of that.
+ */
+function canBeVoided(order: ControllerOrder): boolean {
+  if (order.is_void) return false
+  return order.payment_status !== 'captured' && order.payment_status !== 'reconciled'
 }
 
 function isSettled(order: ControllerOrder): boolean {
@@ -126,13 +148,16 @@ export function Orders() {
     onSuccess: refresh,
   })
 
+  const [voiding, setVoiding] = useState<ControllerOrder | null>(null)
+
   const rows = useMemo(() => {
     const orders = data ?? []
     if (filter === 'all') return orders
     if (filter === 'to_approve') return orders.filter((o) => o.needs_approval)
     if (filter === 'to_collect') return orders.filter(needsCashCollection)
     if (filter === 'to_confirm') return orders.filter(needsConfirmation)
-    if (filter === 'undelivered') return orders.filter((o) => !isDelivered(o))
+    if (filter === 'undelivered') return orders.filter((o) => !o.is_void && !isDelivered(o))
+    if (filter === 'written_off') return orders.filter((o) => o.is_void)
     return orders.filter(isSettled)
   }, [data, filter])
 
@@ -140,7 +165,7 @@ export function Orders() {
   if (error) return <div className="page-state error">Could not load orders.</div>
 
   const waiting = (data ?? []).filter((o) => needsCashCollection(o) || needsConfirmation(o)).length
-  const unapproved = (data ?? []).filter((o) => o.needs_approval).length
+  const unapproved = (data ?? []).filter((o) => o.needs_approval && !o.is_void).length
 
   return (
     <div className="page">
@@ -196,7 +221,17 @@ export function Orders() {
               <tr key={o.id}>
                 <td>
                   <strong>#{o.id}</strong>
+                  {o.is_void && <span className="tag-void">Written off</span>}
+                  {o.is_test && <span className="tag-test">Test</span>}
+                  {o.fulfilment_method === 'pickup' && (
+                    <span className="tag-pickup">Collecting</span>
+                  )}
                   <div className="muted small">{formatDate(o.created_at)}</div>
+                  {o.is_void && o.void_reason && (
+                    <div className="muted small order-address" title={o.void_reason}>
+                      {o.void_reason}
+                    </div>
+                  )}
                 </td>
                 <td>
                   {o.customer_name || `#${o.customer}`}
@@ -214,6 +249,9 @@ export function Orders() {
                 </td>
                 <td>
                   <strong>₹{o.total}</strong>
+                  {Number(o.delivery_charge) > 0 && (
+                    <div className="muted small">incl. ₹{o.delivery_charge} delivery</div>
+                  )}
                 </td>
                 <td>
                   <div>{label(PAYMENT_LABELS, o.payment_mode)}</div>
@@ -260,6 +298,15 @@ export function Orders() {
                       Confirm money
                     </button>
                   )}
+                  {canBeVoided(o) && (
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={() => setVoiding(o)}
+                      title="Write this order off as not a real purchase"
+                    >
+                      Not a real order
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -282,6 +329,9 @@ export function Orders() {
           onClose={() => setConfirming(null)}
           onDone={refresh}
         />
+      )}
+      {voiding && (
+        <VoidOrderModal order={voiding} onClose={() => setVoiding(null)} onDone={refresh} />
       )}
     </div>
   )
@@ -355,6 +405,82 @@ function ConfirmPaymentModal({
           disabled={mutation.isPending}
         >
           Confirm money received
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Writing an order off, behind a deliberate warning.
+ *
+ * This is the button for a prank, a duplicate, or a scam. It keeps such orders
+ * out of the ledger and the payout sheet, which is exactly why it must not be
+ * easy to press by accident on a real customer's produce.
+ */
+function VoidOrderModal({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: ControllerOrder
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [reason, setReason] = useState('')
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api(`/api/orders/${order.id}/void/`, {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  return (
+    <Modal title={`Is order #${order.id} not a real purchase?`} onClose={onClose}>
+      <p className="void-warning">
+        Only do this for an order that should never have been placed: a prank, a duplicate, or
+        someone who has no intention of paying.
+      </p>
+
+      <p className="muted">
+        {order.customer_name || 'This customer'} ordered ₹{order.total}
+        {order.customer_phone ? ` on ${order.customer_phone}` : ''}. Writing it off cancels the
+        delivery, puts the produce back on sale, and keeps the order out of the reports and the
+        farmers' payout sheet. The order itself is kept on record with your name against it.
+      </p>
+
+      <p className="muted">This cannot be undone.</p>
+
+      <label className="field">
+        <span>Why is this not a real order?</span>
+        <input
+          className="input"
+          placeholder="e.g. Customer says they never placed it"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          autoFocus
+        />
+      </label>
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Keep the order
+        </button>
+        <button
+          className="btn btn-danger"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || reason.trim().length === 0}
+        >
+          Yes, write it off
         </button>
       </div>
     </Modal>

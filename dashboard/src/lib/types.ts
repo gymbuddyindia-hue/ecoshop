@@ -27,11 +27,23 @@ export interface OrderFulfilment {
   items: OrderItemView[]
 }
 
+export type FulfilmentMethod = 'delivery' | 'pickup'
+
 export interface CustomerOrder {
   id: number
   payment_mode: string
   payment_status: string
+  fulfilment_method: FulfilmentMethod
+  /** What the produce came to, before any delivery charge. */
+  items_total: string
+  delivery_charge: string
+  /** What the customer pays: items_total + delivery_charge. */
   total: string
+  is_test: boolean
+  is_void: boolean
+  void_reason: string
+  voided_at: string | null
+  voided_by_name: string | null
   created_at: string
   fulfilments: OrderFulfilment[]
 }
@@ -141,6 +153,8 @@ export interface Farmer {
   phone: string
   name: string
   is_active: boolean
+  /** Orders from this account are excluded from every money report. */
+  is_test_account: boolean
   created_at: string
 }
 
@@ -213,6 +227,10 @@ export interface ServiceableArea {
   pincode: string
   place_name: string
   is_active: boolean
+  /** Spend this much and delivery here is free. Zero means no minimum. */
+  minimum_order_value: string
+  /** Added when the produce total is below the minimum. Zero means free. */
+  delivery_charge: string
   created_at: string
 }
 

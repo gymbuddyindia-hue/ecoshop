@@ -25,6 +25,7 @@ from apps.notifications.services import (
 from .models import (
     DeliveryStatus,
     Fulfilment,
+    FulfilmentMethod,
     Order,
     OrderItem,
     PaymentStatus,
@@ -39,22 +40,34 @@ def _money(value: Decimal) -> Decimal:
 
 
 @transaction.atomic
-def create_order(*, customer, address, payment_mode, items):
+def create_order(
+    *, customer, address, payment_mode, items, fulfilment_method=FulfilmentMethod.DELIVERY
+):
     """Create an order from cart items.
 
     items: list of {"listing": <int id>, "qty": <Decimal>}. Duplicate listing ids
     are merged. Raises ValidationError on any empty cart, unavailable listing, or
     insufficient stock — and rolls the whole thing back.
+
+    A delivered order must go to a serviceable pincode and may carry that
+    pincode's delivery charge. A collected order skips both: nobody is
+    travelling, so no area has to be serviceable and nothing is charged.
     """
     if not items:
         raise ValidationError("Your cart is empty.")
 
-    # Only deliver to serviceable pincodes (§Phase 7).
-    if not ServiceableArea.objects.filter(pincode=address.pincode, is_active=True).exists():
-        raise ValidationError(
-            f"We do not deliver to pincode {address.pincode} yet. "
-            "Please choose a serviceable delivery address."
-        )
+    is_delivery = fulfilment_method == FulfilmentMethod.DELIVERY
+    area = None
+    if is_delivery:
+        # Only deliver to serviceable pincodes (§Phase 7).
+        area = ServiceableArea.objects.filter(
+            pincode=address.pincode, is_active=True
+        ).first()
+        if area is None:
+            raise ValidationError(
+                f"We do not deliver to pincode {address.pincode} yet. "
+                "Please choose a serviceable delivery address."
+            )
 
     # Merge duplicate lines so stock is checked against the cumulative quantity.
     wanted: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
@@ -72,7 +85,11 @@ def create_order(*, customer, address, payment_mode, items):
         address=address,
         payment_mode=payment_mode,
         payment_status=PaymentStatus.PENDING,
+        fulfilment_method=fulfilment_method,
         total=Decimal("0.00"),
+        # Recorded now rather than read from the account later, so flagging or
+        # unflagging a test account never rewrites what past orders were.
+        is_test=customer.is_test_account,
     )
 
     fulfilments: dict[int, Fulfilment] = {}
@@ -117,8 +134,17 @@ def create_order(*, customer, address, payment_mode, items):
 
         total += line_total
 
-    order.total = _money(total)
-    order.save(update_fields=["total"])
+    # Delivery is charged per pincode, and only when the produce total falls
+    # below that pincode's minimum. Computed here from the saved area rather
+    # than taken from the client: what a customer is charged is never something
+    # their phone gets to decide.
+    items_total = _money(total)
+    charge = area.charge_for(items_total) if area is not None else Decimal("0.00")
+
+    order.items_total = items_total
+    order.delivery_charge = _money(charge)
+    order.total = _money(items_total + charge)
+    order.save(update_fields=["items_total", "delivery_charge", "total"])
 
     # Tell the office and the sellers, but only once the sale is actually
     # committed: on_commit never runs for an order that rolls back, so nobody is
@@ -142,6 +168,11 @@ def release_order_to_sellers(order: Order, *, approved_by) -> int:
     order releases nothing and leaves the original approver on the record, so a
     second click cannot rewrite who vetted it.
     """
+    if order.is_void:
+        raise ValidationError(
+            "This order has been voided. It cannot be sent to the sellers."
+        )
+
     released = order.fulfilments.filter(
         delivery_status=DeliveryStatus.AWAITING_APPROVAL
     ).update(delivery_status=DeliveryStatus.PENDING)
@@ -157,3 +188,59 @@ def release_order_to_sellers(order: Order, *, approved_by) -> int:
         transaction.on_commit(lambda: safe_notify_order_released(order))
 
     return released
+
+
+@transaction.atomic
+def void_order(order: Order, *, voided_by, reason: str) -> Order:
+    """Write an order off as never having been a real sale.
+
+    A prank, a mistake, or a scam. The order row is kept: deleting it would
+    leave a gap in the numbering that nobody could account for later, and the
+    department has to be able to show what was cancelled and by whom. Instead it
+    is marked void, which takes it out of every money report and out of the
+    farmers' payout sheet.
+
+    The stock goes back, because nothing was really sold. Only stock from
+    fulfilments that have not been delivered: if a farmer has already handed
+    produce over, that produce is gone whatever the office decides about the
+    money, and silently adding it back would leave them selling stock they no
+    longer have.
+
+    An order whose money is already in the ledger cannot be voided. The ledger
+    is append-only by design, so once a sale is booked the way back is a refund
+    the department records, not a quiet edit here.
+    """
+    if order.is_void:
+        raise ValidationError("This order has already been voided.")
+    if order.ledger_entries.exists():
+        raise ValidationError(
+            "This order's money is already recorded in the ledger and cannot be "
+            "voided. Handle it as a refund instead."
+        )
+
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Please give a reason for voiding this order.")
+
+    for fulfilment in order.fulfilments.prefetch_related("items__listing"):
+        already_delivered = fulfilment.delivery_status == DeliveryStatus.DELIVERED
+        for item in fulfilment.items.all():
+            if already_delivered:
+                continue
+            listing = Listing.objects.select_for_update().get(pk=item.listing_id)
+            listing.stock_qty += item.qty
+            # It came off sale by selling out; with stock back it can sell again.
+            if listing.status == ListingStatus.OUT_OF_STOCK and listing.stock_qty > 0:
+                listing.status = ListingStatus.LIVE
+            listing.save(update_fields=["stock_qty", "status", "updated_at"])
+
+    order.fulfilments.exclude(delivery_status=DeliveryStatus.DELIVERED).update(
+        delivery_status=DeliveryStatus.CANCELLED
+    )
+
+    order.is_void = True
+    order.void_reason = reason
+    order.voided_at = timezone.now()
+    order.voided_by = voided_by
+    order.save(update_fields=["is_void", "void_reason", "voided_at", "voided_by"])
+    return order

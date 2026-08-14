@@ -343,6 +343,22 @@ DEFAULT_FARMER_PCT = 90
 # COD modes (cash / UPI at delivery) are unaffected.
 PREPAID_ENABLED = env_bool("PREPAID_ENABLED", False)
 
+
+# --- Play Store app (Trusted Web Activity) ---
+# The Android app on the Play Store is this same site wrapped in a thin native
+# shell. Android only hides the browser toolbar if the site vouches for the app,
+# which it does through /.well-known/assetlinks.json. Both values come from the
+# Play Console after the first upload (App integrity > App signing), and live in
+# the environment so a new signing certificate never needs a code change.
+TWA_PACKAGE_NAME = os.getenv("TWA_PACKAGE_NAME", "")
+# Comma-separated. Usually two: the upload certificate and the one Play re-signs
+# with. Colon-separated uppercase hex, exactly as the Play Console prints them.
+TWA_SHA256_FINGERPRINTS = [
+    fingerprint.strip()
+    for fingerprint in os.getenv("TWA_SHA256_FINGERPRINTS", "").split(",")
+    if fingerprint.strip()
+]
+
 # Largest accepted listing photo (bytes). Guards disk / object-storage costs
 # against oversized uploads; phone camera JPEGs sit comfortably under this.
 MAX_LISTING_PHOTO_BYTES = int(os.getenv("MAX_LISTING_PHOTO_BYTES", str(5 * 1024 * 1024)))

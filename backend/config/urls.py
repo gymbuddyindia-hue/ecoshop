@@ -19,6 +19,7 @@ from apps.accounts.views import (
     FarmerViewSet,
     ThrottledTokenObtainPairView,
 )
+from apps.filestore.assetlinks import assetlinks
 from apps.filestore.views import serve_stored_file
 
 router = DefaultRouter()
@@ -41,6 +42,14 @@ urlpatterns = [
     # Public privacy policy (required for the Play Store listing). Same-origin,
     # so the URL is https://<your-domain>/privacy/.
     path("privacy/", TemplateView.as_view(template_name="privacy.html"), name="privacy"),
+    # Ties the Play Store app to this site so it opens without a browser
+    # toolbar. Must sit above the SPA catch-all, which would otherwise answer
+    # this path with index.html and quietly break app verification.
+    path(
+        ".well-known/assetlinks.json",
+        assetlinks,
+        name="assetlinks",
+    ),
     # PWA service worker, served from the root so its scope covers the whole app.
     path(
         "sw.js",

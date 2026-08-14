@@ -68,6 +68,13 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     # is_staff gates Django admin access; only controllers should get it.
     is_staff = models.BooleanField(default=False)
+    # An account used to try the app out, not a member of the public. Orders it
+    # places are marked as tests when they are created and are kept out of every
+    # money report, so trying the app never moves a rupee in the department's
+    # accounts. Controllers set this from the Customers page.
+    is_test_account = models.BooleanField(
+        "Test account (orders excluded from all money reports)", default=False
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

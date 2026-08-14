@@ -62,9 +62,20 @@ class LedgerEntryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [IsController]
 
     def get_queryset(self):
-        qs = LedgerEntry.objects.select_related(
-            "seller", "listing__catalogue_item__section"
-        ).order_by("id")
+        qs = (
+            LedgerEntry.objects.select_related(
+                "seller", "listing__catalogue_item__section"
+            )
+            # The report, the CSV and the payout sheet all read this queryset, so
+            # excluding written-off and test orders once covers every place the
+            # department looks at money. The rows themselves stay: the ledger is
+            # a tamper-evident record and nothing is ever removed from it. This
+            # also catches anything booked before an order was flagged, since the
+            # flags live on the order, not on the immutable row.
+            .exclude(order__is_void=True)
+            .exclude(order__is_test=True)
+            .order_by("id")
+        )
         params = self.request.query_params
         if date_from := params.get("date_from"):
             qs = qs.filter(timestamp__date__gte=date_from)

@@ -4,12 +4,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiList, ApiError } from '../lib/api'
 import { useCart } from './cart'
 import { AddressForm } from '../account/AddressBook'
-import type { Address, CustomerOrder } from '../lib/types'
+import type {
+  Address,
+  CustomerOrder,
+  FulfilmentMethod,
+  ServiceableArea,
+} from '../lib/types'
 
-const PAYMENT_MODES: { value: string; label: string }[] = [
-  { value: 'cod_cash', label: 'Cash on delivery' },
-  { value: 'cod_upi', label: "UPI at delivery (pay to the department's UPI)" },
-]
+function paymentModes(isDelivery: boolean): { value: string; label: string }[] {
+  return isDelivery
+    ? [
+        { value: 'cod_cash', label: 'Cash on delivery' },
+        { value: 'cod_upi', label: "UPI at delivery (pay to the department's UPI)" },
+      ]
+    : [
+        { value: 'cod_cash', label: 'Cash when you collect it' },
+        { value: 'cod_upi', label: "UPI when you collect it (pay to the department's UPI)" },
+      ]
+}
 
 /** One line per address in the dropdown: enough to tell them apart at a glance. */
 function addressOption(a: Address): string {
@@ -25,6 +37,7 @@ export function Checkout() {
 
   const [selected, setSelected] = useState<number | null>(null)
   const [mode, setMode] = useState('cod_cash')
+  const [method, setMethod] = useState<FulfilmentMethod>('delivery')
   const [adding, setAdding] = useState(false)
   const [placed, setPlaced] = useState<CustomerOrder | null>(null)
   const [error, setError] = useState('')
@@ -35,7 +48,7 @@ export function Checkout() {
   })
   const areas = useQuery({
     queryKey: ['serviceable-areas'],
-    queryFn: () => apiList<{ pincode: string; is_active: boolean }>('/api/orders/serviceable-areas/'),
+    queryFn: () => apiList<ServiceableArea>('/api/orders/serviceable-areas/'),
   })
 
   // Open on the customer's default address. The list comes back default first,
@@ -55,6 +68,7 @@ export function Checkout() {
         body: {
           address: selected,
           payment_mode: mode,
+          fulfilment_method: method,
           items: lines.map((l) => ({ listing: l.listing.id, qty: String(l.qty) })),
         },
       }),
@@ -73,8 +87,10 @@ export function Checkout() {
           <div className="tick">✅</div>
           <h2>Order placed</h2>
           <p className="muted">
-            Order #{placed.id} for ₹{placed.total} is confirmed. The farmer will prepare your items
-            for delivery.
+            Order #{placed.id} for ₹{placed.total} is confirmed.{' '}
+            {placed.fulfilment_method === 'pickup'
+              ? 'The office will let you know when it is ready to collect.'
+              : 'The farmer will prepare your items for delivery.'}
           </p>
           <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={() => nav('/orders')}>
             View my orders
@@ -84,9 +100,22 @@ export function Checkout() {
     )
   }
 
-  const servicePincodes = (areas.data ?? []).filter((a) => a.is_active).map((a) => a.pincode)
+  const activeAreas = (areas.data ?? []).filter((a) => a.is_active)
+  const servicePincodes = activeAreas.map((a) => a.pincode)
   const saved = addresses.data ?? []
   const chosen = saved.find((a) => a.id === selected)
+
+  // Shown before the order is placed so nothing at the end is a surprise. The
+  // server works the same figures out again from the saved pincode, and its
+  // answer is the one that counts.
+  const isDelivery = method === 'delivery'
+  const area = chosen ? activeAreas.find((a) => a.pincode === chosen.pincode) : undefined
+  const minimum = Number(area?.minimum_order_value ?? 0)
+  const areaCharge = Number(area?.delivery_charge ?? 0)
+  const belowMinimum = isDelivery && minimum > 0 && total < minimum
+  const deliveryCharge = belowMinimum ? areaCharge : 0
+  const payable = total + deliveryCharge
+  const shortBy = Math.max(0, minimum - total)
 
   return (
     <div className="shop">
@@ -101,14 +130,47 @@ export function Checkout() {
       </header>
 
       <main className="shop-body">
-        <h3>Delivery address</h3>
-        {servicePincodes.length > 0 && (
+        <h3>How would you like it?</h3>
+        <label className={`radio-row${isDelivery ? ' selected' : ''}`}>
+          <input
+            type="radio"
+            name="method"
+            checked={isDelivery}
+            onChange={() => setMethod('delivery')}
+          />
+          <div>
+            <strong>Deliver it to me</strong>
+            <div className="muted">Brought to your address.</div>
+          </div>
+        </label>
+        <label className={`radio-row${!isDelivery ? ' selected' : ''}`}>
+          <input
+            type="radio"
+            name="method"
+            checked={!isDelivery}
+            onChange={() => setMethod('pickup')}
+          />
+          <div>
+            <strong>I will collect it myself</strong>
+            <div className="muted">No delivery charge. The office tells you when it is ready.</div>
+          </div>
+        </label>
+
+        <h3 style={{ marginTop: '1.4rem' }}>
+          {isDelivery ? 'Delivery address' : 'Your contact details'}
+        </h3>
+        {!isDelivery && (
+          <p className="notice">
+            We still need an address on the order so the office knows who to contact.
+          </p>
+        )}
+        {isDelivery && servicePincodes.length > 0 && (
           <p className="notice">We deliver to pincodes: {servicePincodes.join(', ')}</p>
         )}
         {saved.length > 0 && (
           <>
             <label className="field">
-              <span>Deliver this order to</span>
+              <span>{isDelivery ? 'Deliver this order to' : 'Contact address for this order'}</span>
               <select
                 className="input"
                 value={selected ?? ''}
@@ -149,16 +211,33 @@ export function Checkout() {
         )}
 
         <h3 style={{ marginTop: '1.4rem' }}>Payment</h3>
-        {PAYMENT_MODES.map((m) => (
+        {paymentModes(isDelivery).map((m) => (
           <label key={m.value} className={`radio-row${mode === m.value ? ' selected' : ''}`}>
             <input type="radio" name="pay" checked={mode === m.value} onChange={() => setMode(m.value)} />
             {m.label}
           </label>
         ))}
 
-        <div className="summary-row total" style={{ marginTop: '1.2rem' }}>
-          <span>Total to pay</span>
+        {belowMinimum && (
+          <p className="notice" style={{ marginTop: '1.2rem' }}>
+            Orders under ₹{minimum} to this pincode carry a ₹{areaCharge} delivery charge. Add
+            ₹{shortBy.toFixed(2)} more to have it delivered free.
+          </p>
+        )}
+
+        <div className="summary-row" style={{ marginTop: '1.2rem' }}>
+          <span>Items</span>
           <span>₹{total.toFixed(2)}</span>
+        </div>
+        {isDelivery && (
+          <div className="summary-row">
+            <span>Delivery</span>
+            <span>{deliveryCharge > 0 ? `₹${deliveryCharge.toFixed(2)}` : 'Free'}</span>
+          </div>
+        )}
+        <div className="summary-row total">
+          <span>Total to pay</span>
+          <span>₹{payable.toFixed(2)}</span>
         </div>
 
         {error && <p className="error-text">{error}</p>}

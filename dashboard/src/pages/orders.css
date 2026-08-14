@@ -74,3 +74,34 @@
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
+
+/* Row markers. Written-off reads as a warning, the other two are quiet labels. */
+.tag-void,
+.tag-pickup {
+  display: inline-block;
+  margin-left: 0.45rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.tag-void {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.tag-pickup {
+  background: var(--color-info-soft);
+  color: oklch(45% 0.1 240);
+}
+
+/* The one destructive action on this page, so it says so before it is used. */
+.void-warning {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 0.8rem;
+  font-weight: 550;
+}
