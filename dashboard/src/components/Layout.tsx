@@ -34,7 +34,13 @@ export function Layout() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">🌱</span>
+          <img
+            className="brand-mark"
+            src={`${import.meta.env.BASE_URL}logo.png`}
+            alt="Makkaraparamba Eco Shop"
+            width={40}
+            height={40}
+          />
           <div>
             <strong>Eco-Shop</strong>
             <span className="brand-sub">Makkaraparamba Agricultural Office</span>

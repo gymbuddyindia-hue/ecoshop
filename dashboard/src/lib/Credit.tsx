@@ -6,11 +6,11 @@
  * a build credit competing with the sign-in button would be in their way. It is
  * here to be found by someone looking for it, not to be noticed by everyone.
  *
- * Only the registration number goes here. The Udyam certificate also carries a
- * personal mobile number, email and home address, and none of that belongs on a
- * page every customer in the panchayat can read.
+ * The company name and the owner's name, and nothing else. No registration
+ * number: a Udyam number is a lookup key into a public register that returns a
+ * personal mobile, email and home address, so publishing it on a page every
+ * customer can read gives away more than it looks like it does.
  */
-const UDYAM_NUMBER = 'UDYAM-KL-09-0081529'
 
 export function Credit() {
   return (
@@ -19,7 +19,6 @@ export function Credit() {
         Built by <strong>GymBuddy India</strong>
       </span>
       <span>Sanin Nisar Fahad</span>
-      {UDYAM_NUMBER && <span>Udyam Registration {UDYAM_NUMBER}</span>}
     </p>
   )
 }

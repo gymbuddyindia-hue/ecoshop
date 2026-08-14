@@ -3,7 +3,7 @@
 **Makkaraparamba Eco Shop**
 Department of Agriculture Development and Farmers' Welfare
 
-Built by GymBuddy India (Sanin Nisar Fahad), Udyam Registration UDYAM-KL-09-0081529
+Built by GymBuddy India (Sanin Nisar Fahad)
 
 ---
 

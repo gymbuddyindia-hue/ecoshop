@@ -22,13 +22,13 @@
   padding: 0.4rem 0.5rem 1.25rem;
 }
 .brand-mark {
-  font-size: 1.6rem;
-  background: var(--color-accent-soft);
+  /* The emblem is already a circle on a white disc, so it needs no tinted
+     plate behind it the way the old emoji did. */
   width: 40px;
   height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius);
+  display: block;
+  flex: 0 0 auto;
+  object-fit: contain;
 }
 .brand strong {
   display: block;
