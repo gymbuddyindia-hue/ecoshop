@@ -30,7 +30,7 @@ fun CustomerApp(app: AppViewModel) {
                 onTab = { switchTab(nav, it) },
             )
         }
-        composable("orders") {
+        composable("purchases") {
             CustomerOrdersScreen(
                 cvm = cvm,
                 onLogout = { app.logout() },
@@ -48,7 +48,7 @@ fun CustomerApp(app: AppViewModel) {
             CheckoutScreen(
                 cvm = cvm,
                 onPlaced = {
-                    nav.navigate("orders") { popUpTo("shop") }
+                    nav.navigate("purchases") { popUpTo("shop") }
                 },
                 onBack = { nav.popBackStack() },
             )

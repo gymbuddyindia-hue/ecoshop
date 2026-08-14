@@ -12,13 +12,13 @@ This guide contains everything the department needs to take Eco-Shop live and ru
 
 GymBuddy India has already completed the technical setup. As of this guide:
 
-- **The server and dashboard are live** at **`https://ecoshop-jxk1.onrender.com`**.
+- **The server and dashboard are live** at **`https://www.ecoshopkerala.com`**.
 - **Photo storage is on** (photos are saved in the database and survive updates).
-- **The privacy policy is live** at **`https://ecoshop-jxk1.onrender.com/privacy/`**.
+- **The privacy policy is live** at **`https://www.ecoshopkerala.com/privacy/`**.
 - **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8), with no Play Store needed. This is the fastest way to launch.
 - **The Android app is also built and signed**, ready to publish to the Play Store when you are. You have two files:
-  - **`Eco-Shop-v0.2.aab`** the file you upload to the Google Play Store.
-  - **`Eco-Shop-v0.2.apk`** an installable copy for testing on an Android phone right now.
+  - **`Eco-Shop-v0.3.aab`** the file you upload to the Google Play Store.
+  - **`Eco-Shop-v0.3.apk`** an installable copy for testing on an Android phone right now.
 
 So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **share the web address so people install it (Section 8)**. Publishing to the Play Store (also Section 8) can follow once your developer-account verification is done. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
 
@@ -62,7 +62,7 @@ You need a technical helper only for the initial setup, the app build, and Razor
 - **Render** (render.com) runs the server and dashboard, and gives a free web address.
 - **Neon** (neon.tech) holds the database (all your data). Free, and it does not expire.
 - **Google Play Console** (one-time fee of about US$25) to publish the Android app.
-- A **domain name** is optional. Render gives a free address like `https://ecoshop-jxk1.onrender.com` that is fine for launch. Buy a custom name later only if you want a prettier address.
+- A **domain name**. `ecoshopkerala.com` is registered and in use. Render also keeps a free address (`https://ecoshop-jxk1.onrender.com`), which still works and is a useful fallback if the domain ever lapses.
 - **Cloudflare R2** (optional but recommended) for produce photos. Free, and it keeps the database small. See Section 6.
 
 No payment card is required for this setup.
@@ -167,7 +167,7 @@ Sign in at your web address, then:
 
 At this point you are live for **Cash on Delivery** and **UPI at delivery** orders.
 
-Your privacy policy is also live at your web address followed by `/privacy/`, for example `https://ecoshop-jxk1.onrender.com/privacy/`. You will need this link when publishing the app.
+Your privacy policy is also live at your web address followed by `/privacy/`, that is `https://www.ecoshopkerala.com/privacy/`. You will need this link when publishing the app.
 
 ---
 
@@ -178,7 +178,7 @@ There are two ways people use Eco-Shop, and **both share the same server and the
 ### Right now: install from the browser (iPhone and Android, no Play Store needed)
 Your live web address is already a full app that people can install to their phone's home screen. This works **today**, on **both iPhone and Android**, while the Play Store review is pending.
 
-Share your web address (`https://ecoshop-jxk1.onrender.com`) with customers and farmers, and tell them:
+Share your web address (`https://www.ecoshopkerala.com`) with customers and farmers, and tell them:
 
 - **On Android:** open the address in **Chrome**, then tap **Install** (the button on the screen, or Chrome's menu → "Install app").
 - **On iPhone:** open the address in **Safari**, tap the **Share** button, then **Add to Home Screen**.
@@ -191,13 +191,13 @@ This is the recommended way to launch immediately. The Play Store app below is t
 
 **The app is already built and signed by GymBuddy India.** You have two files:
 
-- **`Eco-Shop-v0.2.aab`** the file you upload to the Google Play Store.
-- **`Eco-Shop-v0.2.apk`** an installable copy to test on an Android phone before publishing.
+- **`Eco-Shop-v0.3.aab`** the file you upload to the Google Play Store.
+- **`Eco-Shop-v0.3.apk`** an installable copy to test on an Android phone before publishing.
 
 Both are already set to talk to your live server. You do **not** need any developer tools to publish; only a Google Play Console account.
 
 ### A. Test it on a phone first (recommended)
-1. Copy `Eco-Shop-v0.2.apk` to an Android phone.
+1. Copy `Eco-Shop-v0.3.apk` to an Android phone.
 2. Tap it and allow "install from unknown sources" if asked.
 3. Open the app and create a customer account (sign up with a mobile number). That confirms the app is talking to your live server. The first action after a quiet spell may take up to a minute while the free server wakes; this is normal.
 4. To see products, add a department item (or a farmer's listing) from the dashboard, then browse in the app.
@@ -205,9 +205,9 @@ Both are already set to talk to your live server. You do **not** need any develo
 ### B. Publish to the Play Store
 1. Create a **Google Play Console** account (one-time fee about US$25) at play.google.com/console.
 2. Click **Create app** and fill in the listing: app name (Eco-Shop), short and full description, app icon, screenshots, and category.
-3. Provide the **privacy policy URL**: `https://ecoshop-jxk1.onrender.com/privacy/`.
+3. Provide the **privacy policy URL**: `https://www.ecoshopkerala.com/privacy/`.
 4. Complete the **Data safety** and **Content rating** questionnaires (the app collects names, mobile numbers and delivery addresses, which you declare here).
-5. Upload **`Eco-Shop-v0.2.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
+5. Upload **`Eco-Shop-v0.3.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
 6. Start with **Internal testing** to try it on a few office phones, then move to **Production** and submit for review. The first review usually takes a few days.
 
 > If filling in the Play Console listing is uncomfortable without technical help, GymBuddy India can do the upload for you, either from your account (add gymbuddyindia@gmail.com as a user in Play Console) or by publishing on your behalf.
@@ -217,9 +217,11 @@ The app is signed with a release key held by GymBuddy India. The key file lives 
 
 To build a new version (for example after a change, or to point at a custom domain), from the `android` folder on a computer with Java (JDK 17) and the Android SDK:
 ```
-gradlew bundleRelease -PapiBaseUrl=https://ecoshop-jxk1.onrender.com/
+gradlew bundleRelease -PapiBaseUrl=https://www.ecoshopkerala.com/
 ```
-This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 2, versionName 0.2).
+This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 3, versionName 0.3).
+
+> **Target API level.** Google Play rejects new uploads that target an old version of Android, and the required level rises every year (API 36 from 31 August 2026). `targetSdk` and `compileSdk` in `android/app/build.gradle.kts` must be raised to match, which usually also means raising the Android Gradle Plugin and Gradle versions. This is the one piece of routine maintenance the app cannot skip.
 
 ---
 

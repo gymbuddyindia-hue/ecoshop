@@ -1,4 +1,11 @@
 <resources>
     <!-- Base theme; the UI itself is drawn by Compose Material 3. -->
-    <style name="Theme.EcoShopFarmer" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.EcoShopFarmer" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- From targetSdk 35 onwards Android always draws the app behind the
+             status and navigation bars and ignores any colour we set for them.
+             The app is light only, so the clock and battery icons must be dark
+             or they turn white on a white screen and disappear. -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 </resources>

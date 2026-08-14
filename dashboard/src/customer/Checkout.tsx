@@ -113,6 +113,10 @@ export function Checkout() {
   const minimum = Number(area?.minimum_order_value ?? 0)
   const areaCharge = Number(area?.delivery_charge ?? 0)
   const belowMinimum = isDelivery && minimum > 0 && total < minimum
+  // Produce sold by a farmer is charged by how far that farmer is from here,
+  // which only the server can work out. Flagging it is honest; guessing it in
+  // the browser would eventually disagree with the real figure.
+  const hasFarmerItems = isDelivery && lines.some((l) => !l.listing.is_department)
   const deliveryCharge = belowMinimum ? areaCharge : 0
   const payable = total + deliveryCharge
   const shortBy = Math.max(0, minimum - total)
@@ -225,6 +229,14 @@ export function Checkout() {
           </p>
         )}
 
+        {hasFarmerItems && (
+          <p className="notice" style={{ marginTop: '0.8rem' }}>
+            Your basket has produce from a farmer. Each farmer delivers their own part, so that
+            part is charged by how far they are from you. The exact amount is shown on your order
+            once it is placed.
+          </p>
+        )}
+
         <div className="summary-row" style={{ marginTop: '1.2rem' }}>
           <span>Items</span>
           <span>₹{total.toFixed(2)}</span>
@@ -232,7 +244,13 @@ export function Checkout() {
         {isDelivery && (
           <div className="summary-row">
             <span>Delivery</span>
-            <span>{deliveryCharge > 0 ? `₹${deliveryCharge.toFixed(2)}` : 'Free'}</span>
+            <span>
+              {hasFarmerItems
+                ? 'Shown on your order'
+                : deliveryCharge > 0
+                  ? `₹${deliveryCharge.toFixed(2)}`
+                  : 'Free'}
+            </span>
           </div>
         )}
         <div className="summary-row total">

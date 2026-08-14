@@ -22,7 +22,9 @@ from apps.notifications.services import (
     safe_notify_order_released,
 )
 
+from .distance import distance_between_areas
 from .models import (
+    DeliveryDistanceBand,
     DeliveryStatus,
     Fulfilment,
     FulfilmentMethod,
@@ -37,6 +39,65 @@ _MONEY = Decimal("0.01")
 
 def _money(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_MONEY, rounding=ROUND_HALF_UP)
+
+
+def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
+    """Work out and store each seller's delivery charge. Returns their sum.
+
+    Two pricing routes, and which one applies depends on the seller:
+
+    - A farmer with a pickup pincode, where both ends have coordinates and the
+      department has a band covering the distance, is priced by that distance.
+      This is the point of the whole feature: a farmer 2 km away and one 30 km
+      away are two different journeys.
+    - Everyone else falls back to the destination pincode's own terms, which is
+      exactly how the whole system priced delivery before. That covers the
+      department's own stock (its shop does not move, so its pincode already
+      says what the trip costs) and any farmer whose address is not filled in
+      yet, so nothing breaks while the addresses are still being collected.
+
+    Each seller's minimum spend is judged against their own produce total, not
+    the order's. Reaching free delivery on a big order from one farmer should
+    not also carry a small side order from a farmer twice as far away.
+    """
+    destination = area
+    total = Decimal("0.00")
+
+    for fulfilment in fulfilments:
+        seller_total = _money(
+            sum(
+                (item.line_total for item in fulfilment.items.all()),
+                start=Decimal("0.00"),
+            )
+        )
+        charge = Decimal("0.00")
+        km = None
+
+        origin = None
+        pickup = (getattr(fulfilment.seller, "pickup_pincode", "") or "").strip()
+        if pickup:
+            origin = ServiceableArea.objects.filter(pincode=pickup).first()
+
+        if origin is not None and destination is not None:
+            km = distance_between_areas(origin, destination)
+
+        band = DeliveryDistanceBand.for_distance(km) if km is not None else None
+        if band is not None:
+            charge = band.charge_for(seller_total)
+        elif destination is not None:
+            # No distance to go on, so price it the way this system always has.
+            charge = destination.charge_for(seller_total)
+            km = None
+
+        fulfilment.items_total = seller_total
+        fulfilment.delivery_charge = _money(charge)
+        fulfilment.distance_km = km
+        fulfilment.save(
+            update_fields=["items_total", "delivery_charge", "distance_km"]
+        )
+        total += fulfilment.delivery_charge
+
+    return _money(total)
 
 
 @transaction.atomic
@@ -105,6 +166,15 @@ def create_order(
             raise ValidationError(f"'{listing.catalogue_item.name_en}' is no longer available.")
         if qty <= 0:
             raise ValidationError("Quantity must be greater than zero.")
+        if listing.seller_id == customer.id:
+            # A farmer buying their own produce would pay the department and
+            # then be paid 90% of it back, leaving the payout sheet showing a
+            # sale that never moved anything. The shop hides their own listings,
+            # so reaching here means a stale cart or a hand-made request.
+            raise ValidationError(
+                f"'{listing.catalogue_item.name_en}' is your own produce. "
+                "You cannot buy what you are selling."
+            )
         if qty > listing.stock_qty:
             raise ValidationError(
                 f"Only {listing.stock_qty} {listing.unit.name} of "
@@ -134,16 +204,19 @@ def create_order(
 
         total += line_total
 
-    # Delivery is charged per pincode, and only when the produce total falls
-    # below that pincode's minimum. Computed here from the saved area rather
-    # than taken from the client: what a customer is charged is never something
-    # their phone gets to decide.
+    # Delivery is priced per seller, then added up. Each seller makes their own
+    # trip, so one flat charge for the whole order would either overcharge the
+    # near farmer or undercharge the far one. Computed here from saved records
+    # rather than taken from the client: what a customer is charged is never
+    # something their phone gets to decide.
     items_total = _money(total)
-    charge = area.charge_for(items_total) if area is not None else Decimal("0.00")
+    delivery_total = Decimal("0.00")
+    if is_delivery:
+        delivery_total = _price_fulfilment_deliveries(fulfilments.values(), area=area)
 
     order.items_total = items_total
-    order.delivery_charge = _money(charge)
-    order.total = _money(items_total + charge)
+    order.delivery_charge = _money(delivery_total)
+    order.total = _money(items_total + delivery_total)
     order.save(update_fields=["items_total", "delivery_charge", "total"])
 
     # Tell the office and the sellers, but only once the sale is actually

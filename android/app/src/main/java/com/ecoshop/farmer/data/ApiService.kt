@@ -30,8 +30,14 @@ interface ApiService {
     @GET("api/catalogue/sections/")
     suspend fun sections(): Page<Section>
 
+    // shop=1 asks for produce this account can actually buy. It drops anything
+    // the caller is selling themselves, so a farmer never sees their own stock
+    // in the shop and cannot put it in their cart.
     @GET("api/listings/")
-    suspend fun listings(@Query("section") section: String? = null): Page<Listing>
+    suspend fun listings(
+        @Query("section") section: String? = null,
+        @Query("shop") shop: String? = null,
+    ): Page<Listing>
 
     @POST("api/listings/")
     suspend fun createListing(@Body body: NewListing): Listing

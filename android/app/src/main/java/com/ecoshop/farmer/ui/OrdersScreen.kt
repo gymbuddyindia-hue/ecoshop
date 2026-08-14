@@ -49,7 +49,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit) {
+fun OrdersScreen(
+    vm: AppViewModel,
+    onLogout: () -> Unit,
+    onTab: (String) -> Unit,
+    cartCount: Int = 0,
+) {
     val state by vm.orders.collectAsState()
     val scope = rememberCoroutineScope()
     var updatingId by remember { mutableStateOf<Int?>(null) }
@@ -67,7 +72,7 @@ fun OrdersScreen(vm: AppViewModel, onLogout: () -> Unit, onTab: (String) -> Unit
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
-        bottomBar = { FarmerTabBar(current = "orders", onTab = onTab) },
+        bottomBar = { EcoTabBar("deliveries", cartCount, isFarmer = true, onTab = onTab) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         qrFor?.let { fulfilment ->

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from './lib/auth'
 import { signup as apiSignup, ApiError } from './lib/api'
 import { InstallHint } from './customer/InstallHint'
+import { Credit } from './lib/Credit'
 import { PasswordInput } from './components/PasswordInput'
 import './customer/customer.css'
 
@@ -33,7 +34,13 @@ export function Welcome() {
 
   return (
     <div className="welcome">
-      <div className="welcome-mark">🌱</div>
+      <img
+        className="welcome-mark"
+        src={`${import.meta.env.BASE_URL}logo.png`}
+        alt="Makkaraparamba Eco Shop, Department of Agriculture Development and Farmers' Welfare"
+        width={96}
+        height={96}
+      />
       <h1>Eco-Shop</h1>
       <p className="sub">Makkaraparamba Agricultural Office</p>
 
@@ -93,6 +100,7 @@ export function Welcome() {
       </div>
 
       <InstallHint />
+      <Credit />
     </div>
   )
 }

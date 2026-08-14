@@ -176,6 +176,28 @@ class Fulfilment(models.Model):
     )
     # Free-text in v1: department deliveries are assigned offline by the admin (§2).
     assigned_to = models.CharField(max_length=150, blank=True)
+
+    # --- This seller's share of the money -------------------------------
+    # Delivery is priced per seller, because each seller makes their own trip.
+    # A farmer 2 km away and a farmer 30 km away in the same order are two
+    # different journeys and are charged as such; Order.delivery_charge is the
+    # sum of these, so every existing report and payout still balances.
+    items_total = models.DecimalField(
+        "This seller's produce total (INR)", max_digits=10, decimal_places=2,
+        default=Decimal("0.00"), validators=[MinValueValidator(0)],
+    )
+    delivery_charge = models.DecimalField(
+        "This seller's delivery charge (INR)", max_digits=10, decimal_places=2,
+        default=Decimal("0.00"), validators=[MinValueValidator(0)],
+    )
+    # Recorded at checkout, not looked up later: a farmer moving house or the
+    # department correcting a pincode's coordinates must never rewrite what a
+    # past order was charged. Null when distance pricing did not apply.
+    distance_km = models.DecimalField(
+        "Distance from seller to customer (km)", max_digits=6, decimal_places=2,
+        null=True, blank=True,
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -222,6 +244,16 @@ class ServiceableArea(models.Model):
     pincode = models.CharField(max_length=10, unique=True)
     place_name = models.CharField(max_length=120, blank=True)
     is_active = models.BooleanField(default=True)
+    # Where this pincode is, so the distance from a farmer to a customer can be
+    # worked out without calling any outside service. A controller copies these
+    # two numbers once from Google Maps. Null means "not located yet", and
+    # distance pricing simply does not apply until both ends have coordinates.
+    latitude = models.DecimalField(
+        "Latitude", max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    longitude = models.DecimalField(
+        "Longitude", max_digits=9, decimal_places=6, null=True, blank=True
+    )
     minimum_order_value = models.DecimalField(
         "Minimum order for free delivery (INR)",
         max_digits=10,
@@ -249,6 +281,67 @@ class ServiceableArea(models.Model):
 
     def __str__(self) -> str:
         return f"{self.pincode} {self.place_name}".strip()
+
+
+class DeliveryDistanceBand(models.Model):
+    """What delivery costs over a given distance, set once by the department.
+
+    The department's own stock keeps using the per-pincode terms on
+    ServiceableArea: its shop does not move, so a pincode is a good enough
+    stand-in for distance. Farmers do move, so their produce is priced from how
+    far it actually has to travel: 0 to 5 km is not the same trip as 25 to 30 km.
+
+    Bands are half-open, `from_km` inclusive to `to_km` exclusive, so touching
+    bands (0-5, 5-15) leave no gap and no overlap at the boundary. The last band
+    should be left open ended by setting to_km empty, or an order farther than
+    the farthest band would have no terms at all.
+    """
+
+    from_km = models.DecimalField(
+        "From (km, included)", max_digits=6, decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
+    to_km = models.DecimalField(
+        "To (km, excluded). Leave empty for 'and above'.",
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    minimum_order_value = models.DecimalField(
+        "Minimum order for free delivery (INR)", max_digits=10, decimal_places=2,
+        default=Decimal("0.00"), validators=[MinValueValidator(0)],
+    )
+    delivery_charge = models.DecimalField(
+        "Delivery charge below the minimum (INR)", max_digits=10, decimal_places=2,
+        default=Decimal("0.00"), validators=[MinValueValidator(0)],
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["from_km"]
+
+    def __str__(self) -> str:
+        upper = f"{self.to_km} km" if self.to_km is not None else "and above"
+        return f"{self.from_km} to {upper}"
+
+    def covers(self, km: Decimal) -> bool:
+        if km < self.from_km:
+            return False
+        return self.to_km is None or km < self.to_km
+
+    def charge_for(self, items_total: Decimal) -> Decimal:
+        """What delivery costs on a seller's part of this size, at this distance."""
+        if items_total >= self.minimum_order_value:
+            return Decimal("0.00")
+        return self.delivery_charge
+
+    @classmethod
+    def for_distance(cls, km: Decimal) -> "DeliveryDistanceBand | None":
+        """The active band covering this distance, or None if none does."""
+        for band in cls.objects.filter(is_active=True):
+            if band.covers(km):
+                return band
+        return None
 
 
 class DepartmentUpi(models.Model):

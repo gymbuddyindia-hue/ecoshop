@@ -106,6 +106,14 @@ class ListingViewSet(viewsets.ModelViewSet):
         else:  # customer: only live listings
             base = qs.filter(status=ListingStatus.LIVE)
 
+        # ?shop=1 asks for "things I could buy", which is what the shop tab
+        # shows. A farmer's own produce is excluded: they cannot buy it, and
+        # offering it only to refuse at checkout would be a poor way to find
+        # that out. For a customer the exclusion matches nothing and the
+        # answer is unchanged.
+        if self.request.query_params.get("shop") in {"1", "true"}:
+            base = base.filter(status=ListingStatus.LIVE).exclude(seller=user)
+
         section = self.request.query_params.get("section")
         if section:
             base = base.filter(catalogue_item__section__slug=section)
