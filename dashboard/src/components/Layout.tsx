@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { to: '/controllers', label: 'Controllers', icon: '🛡️', primaryOnly: true },
   { to: '/customers', label: 'Customers', icon: '🧑‍🤝‍🧑' },
   { to: '/delivery-areas', label: 'Delivery areas', icon: '📍' },
+  { to: '/distance-charges', label: 'Distance charges', icon: '📏' },
   { to: '/reports', label: 'Reports', icon: '📊' },
 ]
 

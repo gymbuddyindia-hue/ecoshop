@@ -17,11 +17,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsController, IsControllerOrReadOnly, IsCustomer
+from apps.accounts.permissions import (
+    CanPlaceOrders,
+    IsController,
+    IsControllerOrReadOnly,
+)
 from apps.ledger.services import record_payment_confirmed
 
 from .models import (
     Address,
+    DeliveryDistanceBand,
     DeliveryStatus,
     DepartmentUpi,
     Fulfilment,
@@ -33,6 +38,7 @@ from .models import (
 from .serializers import (
     AddressSerializer,
     CheckoutSerializer,
+    DeliveryDistanceBandSerializer,
     DepartmentUpiSerializer,
     OrderSerializer,
     SellerFulfilmentSerializer,
@@ -44,6 +50,18 @@ from .services import create_order, release_order_to_sellers, void_order
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
 CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve", "void"}
+
+
+class DeliveryDistanceBandViewSet(viewsets.ModelViewSet):
+    """The department's distance pricing table.
+
+    Readable by any signed-in user so the app can show what a delivery will
+    cost before checkout; only controllers may change the prices.
+    """
+
+    queryset = DeliveryDistanceBand.objects.all()
+    serializer_class = DeliveryDistanceBandSerializer
+    permission_classes = [IsControllerOrReadOnly]
 
 
 class ServiceableAreaViewSet(viewsets.ModelViewSet):
@@ -88,7 +106,7 @@ class AddressViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = AddressSerializer
-    permission_classes = [IsCustomer]
+    permission_classes = [CanPlaceOrders]
 
     def get_queryset(self):
         return Address.objects.filter(customer=self.request.user, is_archived=False)
@@ -147,10 +165,10 @@ class OrderViewSet(
     viewsets.GenericViewSet,
 ):
     def get_permissions(self):
-        # Only customers place orders; payment confirmation is controller-only;
-        # viewing is customer-own or controller-all.
+        # Customers and farmers place orders; payment confirmation is
+        # controller-only; viewing is own-orders or controller-all.
         if self.action == "create":
-            return [IsCustomer()]
+            return [CanPlaceOrders()]
         if self.action in CONTROLLER_ORDER_ACTIONS:
             return [IsController()]
         return [IsAuthenticated()]
@@ -168,7 +186,10 @@ class OrderViewSet(
         )
         if user.is_controller:
             return qs
-        if user.is_customer:
+        if user.is_customer or user.is_farmer:
+            # Orders this person BOUGHT. A farmer's selling side is a different
+            # thing entirely and lives on the fulfilments endpoint, so the two
+            # never blur together: this list is only ever their own shopping.
             return qs.filter(customer=user)
         return qs.none()
 

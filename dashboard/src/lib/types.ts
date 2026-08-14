@@ -25,6 +25,12 @@ export interface OrderFulfilment {
   seller_name: string
   delivery_status: string
   items: OrderItemView[]
+  /** This seller's own produce total, and the charge for their own trip.
+   *  Delivery is priced per seller, so these do not repeat the order total. */
+  items_total: string
+  delivery_charge: string
+  /** How far this seller is from the customer, when distance pricing applied. */
+  distance_km: string | null
 }
 
 export type FulfilmentMethod = 'delivery' | 'pickup'
@@ -155,6 +161,10 @@ export interface Farmer {
   is_active: boolean
   /** Orders from this account are excluded from every money report. */
   is_test_account: boolean
+  /** Where this farmer collects from. Delivery on their produce is priced from
+   *  how far this is from the customer; blank falls back to pincode terms. */
+  pickup_address: string
+  pickup_pincode: string
   created_at: string
 }
 
@@ -231,6 +241,22 @@ export interface ServiceableArea {
   minimum_order_value: string
   /** Added when the produce total is below the minimum. Zero means free. */
   delivery_charge: string
+  /** Where this pincode is. Null until a controller records it; distance
+   *  pricing for farmers' produce only applies once both ends are located. */
+  latitude: string | null
+  longitude: string | null
+  created_at: string
+}
+
+/** One row of the department's distance pricing table. `to_km` null means
+ *  "and above", so the last band catches any distance. */
+export interface DeliveryDistanceBand {
+  id: number
+  from_km: string
+  to_km: string | null
+  minimum_order_value: string
+  delivery_charge: string
+  is_active: boolean
   created_at: string
 }
 

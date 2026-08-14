@@ -33,6 +33,25 @@ class IsCustomer(BasePermission):
         return bool(user and user.is_authenticated and user.is_customer)
 
 
+class CanPlaceOrders(BasePermission):
+    """Anyone who is allowed to buy: a customer or a farmer.
+
+    Farmers shop on the same terms as customers. A farmer is a resident of the
+    village before they are a seller, and refusing to sell them a neighbour's
+    vegetables because they happen to list their own would be strange.
+
+    Controllers are deliberately excluded. The office is the party that approves
+    orders, confirms payment and pays out, so letting a controller also be a
+    buyer would put the same person on both sides of the money.
+    """
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        return bool(
+            user and user.is_authenticated and (user.is_customer or user.is_farmer)
+        )
+
+
 class IsControllerOrReadOnly(BasePermission):
     """Any authenticated user may read; only controllers may write."""
 

@@ -76,6 +76,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         "Test account (orders excluded from all money reports)", default=False
     )
 
+    # --- Where a seller collects from (farmers only) --------------------
+    # Delivery used to be priced from the customer's pincode alone, which
+    # quietly assumed every seller was the department's own store. A farmer is
+    # not: two farmers selling the same vegetable to the same customer can be
+    # 2 km and 30 km away. Pricing that fairly needs to know where the farmer is.
+    #
+    # Blank for customers and controllers, and blank for farmers added before
+    # this existed. Checkout falls back to the department's own pincode terms
+    # when it is not set, so an unfilled farmer behaves exactly as before.
+    pickup_address = models.CharField(
+        "Pickup address (farmers)", max_length=255, blank=True
+    )
+    pickup_pincode = models.CharField(
+        "Pickup pincode (farmers)", max_length=10, blank=True
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = UserManager()

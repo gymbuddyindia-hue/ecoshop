@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
+import { Credit } from '../lib/Credit'
 import './login.css'
 
 export function Login() {
@@ -25,7 +26,13 @@ export function Login() {
   return (
     <div className="login-screen">
       <div className="login-art" aria-hidden>
-        <div className="login-mark">🌱</div>
+        <img
+          className="login-mark"
+          src={`${import.meta.env.BASE_URL}logo.png`}
+          alt="Makkaraparamba Eco Shop"
+          width={120}
+          height={120}
+        />
         <h2>Eco-Shop</h2>
         <p>Makkaraparamba Agricultural Office</p>
         <p>Department of Agriculture</p>
@@ -68,6 +75,7 @@ export function Login() {
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <Credit />
       </div>
     </div>
   )

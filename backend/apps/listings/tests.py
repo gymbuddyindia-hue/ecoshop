@@ -651,3 +651,48 @@ class DatabasePhotoStorageTests(ListingFixtureMixin, APITestCase):
         )
         self.assertEqual(listing.photos.count(), 0)
         self.assertEqual(StoredFile.objects.count(), 0)  # no orphaned bytes
+
+
+class ShopFeedTests(ListingFixtureMixin, APITestCase):
+    """?shop=1 answers "what could I buy", which is not the same question as
+    "what listings can I see". A farmer manages their own produce on one screen
+    and shops on another, and only the shop screen hides their own stock."""
+
+    def setUp(self):
+        super().setUp()
+        self.mine = self.make_listing(
+            seller=self.farmer, status_=ListingStatus.LIVE, approved="40.00"
+        )
+        self.theirs = self.make_listing(
+            seller=self.other_farmer, status_=ListingStatus.LIVE, approved="35.00"
+        )
+        self.pending = self.make_listing(
+            seller=self.other_farmer, status_=ListingStatus.PENDING
+        )
+
+    def _ids(self, resp):
+        return {row["id"] for row in resp.data["results"]}
+
+    def test_shop_hides_a_farmers_own_produce(self):
+        self.client.force_authenticate(self.farmer)
+        ids = self._ids(self.client.get(reverse("listings:listing-list"), {"shop": "1"}))
+        self.assertNotIn(self.mine.id, ids)
+        self.assertIn(self.theirs.id, ids)
+
+    def test_shop_hides_listings_that_are_not_live(self):
+        self.client.force_authenticate(self.farmer)
+        ids = self._ids(self.client.get(reverse("listings:listing-list"), {"shop": "1"}))
+        self.assertNotIn(self.pending.id, ids)
+
+    def test_without_the_flag_a_farmer_still_sees_their_own_listings(self):
+        """The My Listings screen must not lose anything to this change."""
+        self.client.force_authenticate(self.farmer)
+        ids = self._ids(self.client.get(reverse("listings:listing-list")))
+        self.assertIn(self.mine.id, ids)
+
+    def test_the_flag_changes_nothing_for_a_customer(self):
+        self.client.force_authenticate(self.customer)
+        plain = self._ids(self.client.get(reverse("listings:listing-list")))
+        shop = self._ids(self.client.get(reverse("listings:listing-list"), {"shop": "1"}))
+        self.assertEqual(plain, shop)
+        self.assertEqual(shop, {self.mine.id, self.theirs.id})

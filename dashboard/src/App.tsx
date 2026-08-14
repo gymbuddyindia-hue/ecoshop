@@ -14,6 +14,7 @@ import { Farmers } from './pages/Farmers'
 import { Controllers } from './pages/Controllers'
 import { Customers } from './pages/Customers'
 import { DeliveryAreas } from './pages/DeliveryAreas'
+import { DistanceBands } from './pages/DistanceBands'
 import { Reports } from './pages/Reports'
 
 const queryClient = new QueryClient({
@@ -33,6 +34,7 @@ function DashboardRoutes() {
         <Route path="/controllers" element={<Controllers />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/delivery-areas" element={<DeliveryAreas />} />
+        <Route path="/distance-charges" element={<DistanceBands />} />
         <Route path="/reports" element={<Reports />} />
       </Route>
       <Route path="*" element={<Navigate to="/listings" replace />} />

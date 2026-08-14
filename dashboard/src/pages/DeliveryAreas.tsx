@@ -182,12 +182,21 @@ function DeliveryTermsModal({
 }) {
   const [minimum, setMinimum] = useState(String(area.minimum_order_value ?? '0'))
   const [charge, setCharge] = useState(String(area.delivery_charge ?? '0'))
+  const [lat, setLat] = useState(area.latitude ?? '')
+  const [lng, setLng] = useState(area.longitude ?? '')
 
   const save = useMutation({
     mutationFn: () =>
       api(`/api/orders/serviceable-areas/${area.id}/`, {
         method: 'PATCH',
-        body: { minimum_order_value: minimum || '0', delivery_charge: charge || '0' },
+        body: {
+          minimum_order_value: minimum || '0',
+          delivery_charge: charge || '0',
+          // Blank clears the coordinates, which switches this pincode back to
+          // the flat terms above instead of distance pricing.
+          latitude: lat.trim() === '' ? null : lat.trim(),
+          longitude: lng.trim() === '' ? null : lng.trim(),
+        },
       }),
     onSuccess: () => {
       onDone()
@@ -237,6 +246,42 @@ function DeliveryTermsModal({
           : fee <= 0
             ? `Orders under ₹${min} are still delivered free, because the charge is zero.`
             : `An order of ₹${min} or more is delivered free. Below that, ₹${fee} is added.`}
+      </p>
+
+      <h3 className="modal-subhead">Where this pincode is</h3>
+      <p className="muted">
+        Needed only to price farmers' produce by distance. Open Google Maps, right click the place,
+        and click the numbers at the top of the menu to copy them. Leave both blank and this pincode
+        keeps the flat terms above for every seller.
+      </p>
+
+      <div className="field-row">
+        <label className="field">
+          <span>Latitude</span>
+          <input
+            className="input"
+            inputMode="decimal"
+            placeholder="11.0721"
+            value={lat}
+            onChange={(e) => setLat(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>Longitude</span>
+          <input
+            className="input"
+            inputMode="decimal"
+            placeholder="76.0854"
+            value={lng}
+            onChange={(e) => setLng(e.target.value)}
+          />
+        </label>
+      </div>
+
+      <p className="notice">
+        {lat.trim() && lng.trim()
+          ? 'Located. Produce from a farmer whose own pincode is also located will be charged by the distance between them.'
+          : 'Not located yet. Deliveries here are charged the flat terms above, whoever is selling.'}
       </p>
 
       {errorMsg && <div className="login-error">{errorMsg}</div>}

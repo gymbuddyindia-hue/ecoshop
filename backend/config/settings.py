@@ -204,12 +204,22 @@ REST_FRAMEWORK = {
     # no-op elsewhere). The login endpoint uses the "login" scope below to blunt
     # brute-force against phone + PIN. For multi-worker deploys, point Django's
     # default cache at Redis so the counter is shared across processes.
+    # Scoped limits cover the endpoints worth naming (login, signup). The two
+    # blanket limits below cover everything else, because "no scope" used to
+    # mean "no limit at all": anyone could hammer the catalogue or the orders
+    # list as fast as the free Render instance would answer. The ceilings are
+    # deliberately high enough that no real shopper will meet one, and low
+    # enough that a script cannot sit on the API all night.
     "DEFAULT_THROTTLE_CLASSES": (
         "rest_framework.throttling.ScopedRateThrottle",
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
     ),
     "DEFAULT_THROTTLE_RATES": {
         "login": os.getenv("DJANGO_LOGIN_THROTTLE", "10/min"),
         "signup": os.getenv("DJANGO_SIGNUP_THROTTLE", "5/hour"),
+        "anon": os.getenv("DJANGO_ANON_THROTTLE", "60/min"),
+        "user": os.getenv("DJANGO_USER_THROTTLE", "300/min"),
     },
     # How many trusted reverse proxies sit in front (prod: usually 1). Without
     # this, DRF trusts the whole X-Forwarded-For header and an attacker can

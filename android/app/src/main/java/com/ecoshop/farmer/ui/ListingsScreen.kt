@@ -48,6 +48,7 @@ fun ListingsScreen(
     onOpen: (Int) -> Unit,
     onLogout: () -> Unit,
     onTab: (String) -> Unit,
+    cartCount: Int = 0,
 ) {
     val state by vm.listings.collectAsState()
 
@@ -60,7 +61,7 @@ fun ListingsScreen(
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
-        bottomBar = { FarmerTabBar(current = "listings", onTab = onTab) },
+        bottomBar = { EcoTabBar("listings", cartCount, isFarmer = true, onTab = onTab) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddNew) {
                 Icon(Icons.Default.Add, contentDescription = "Add listing")

@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ecoshop.farmer.data.Section
+import com.ecoshop.farmer.ui.EcoTabBar
 import com.ecoshop.farmer.ui.LogoutButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +43,7 @@ fun ShopScreen(
     onOpenSection: (String) -> Unit,
     onLogout: () -> Unit,
     onTab: (String) -> Unit,
+    isFarmer: Boolean = false,
 ) {
     val sections by cvm.sections.collectAsState()
     val cart by cvm.cart.collectAsState()
@@ -64,7 +66,7 @@ fun ShopScreen(
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
-        bottomBar = { CustomerTabBar(current = "shop", cartCount = cart.size, onTab = onTab) },
+        bottomBar = { EcoTabBar("shop", cart.size, isFarmer, onTab) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Text(

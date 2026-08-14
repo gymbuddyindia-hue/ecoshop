@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ecoshop.farmer.ui.EcoTabBar
 import com.ecoshop.farmer.ui.LogoutButton
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,7 @@ fun CartScreen(
     onCheckout: () -> Unit,
     onLogout: () -> Unit,
     onTab: (String) -> Unit,
+    isFarmer: Boolean = false,
 ) {
     val cart by cvm.cart.collectAsState()
     val total = cvm.cartTotal()
@@ -61,7 +63,7 @@ fun CartScreen(
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
-        bottomBar = { CustomerTabBar(current = "cart", cartCount = cart.size, onTab = onTab) },
+        bottomBar = { EcoTabBar("cart", cart.size, isFarmer, onTab) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (cart.isEmpty()) {

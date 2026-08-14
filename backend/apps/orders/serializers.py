@@ -9,6 +9,7 @@ from rest_framework import serializers
 
 from .models import (
     Address,
+    DeliveryDistanceBand,
     DeliveryStatus,
     DepartmentUpi,
     Fulfilment,
@@ -42,9 +43,31 @@ class ServiceableAreaSerializer(serializers.ModelSerializer):
         model = ServiceableArea
         fields = [
             "id", "pincode", "place_name", "is_active",
-            "minimum_order_value", "delivery_charge", "created_at",
+            "minimum_order_value", "delivery_charge",
+            # Used to work out how far a farmer is from this pincode.
+            "latitude", "longitude",
+            "created_at",
         ]
         read_only_fields = ["id", "created_at"]
+
+
+class DeliveryDistanceBandSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeliveryDistanceBand
+        fields = [
+            "id", "from_km", "to_km",
+            "minimum_order_value", "delivery_charge", "is_active", "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def validate(self, attrs):
+        lower = attrs.get("from_km", getattr(self.instance, "from_km", None))
+        upper = attrs.get("to_km", getattr(self.instance, "to_km", None))
+        if lower is not None and upper is not None and upper <= lower:
+            raise serializers.ValidationError(
+                {"to_km": "The upper distance must be greater than the lower one."}
+            )
+        return attrs
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -75,7 +98,12 @@ class OrderFulfilmentSerializer(FulfilmentItemsMixin):
 
     class Meta:
         model = Fulfilment
-        fields = ["id", "seller", "seller_name", "delivery_status", "items"]
+        fields = [
+            "id", "seller", "seller_name", "delivery_status", "items",
+            # Delivery is priced per seller, so the customer can see which part
+            # of the order carried which charge rather than one unexplained sum.
+            "items_total", "delivery_charge", "distance_km",
+        ]
         read_only_fields = fields
 
 

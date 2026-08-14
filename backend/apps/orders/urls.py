@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     AddressViewSet,
+    DeliveryDistanceBandViewSet,
     DepartmentUpiView,
     FulfilmentViewSet,
     OrderViewSet,
@@ -15,6 +16,7 @@ router = DefaultRouter()
 router.register("addresses", AddressViewSet, basename="address")
 router.register("fulfilments", FulfilmentViewSet, basename="fulfilment")
 router.register("serviceable-areas", ServiceableAreaViewSet, basename="serviceablearea")
+router.register("distance-bands", DeliveryDistanceBandViewSet, basename="distanceband")
 router.register("", OrderViewSet, basename="order")
 
 urlpatterns = [

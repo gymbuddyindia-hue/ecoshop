@@ -37,8 +37,11 @@ class CustomerViewModel : ViewModel() {
         }
     }
 
+    // Always asks the shop feed, for every buyer. For a customer it changes
+    // nothing; for a farmer it leaves their own produce out, so they cannot add
+    // to the cart something checkout would refuse.
     suspend fun listingsInSection(slug: String): Result<List<Listing>> = try {
-        Result.success(Network.api.listings(slug).results)
+        Result.success(Network.api.listings(slug, shop = "1").results)
     } catch (e: Exception) {
         Result.failure(e)
     }

@@ -9,6 +9,7 @@ export function Farmers() {
   const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<Farmer | null>(null)
+  const [editing, setEditing] = useState<Farmer | null>(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['farmers'],
@@ -46,6 +47,7 @@ export function Farmers() {
             <tr>
               <th>Name</th>
               <th>Mobile</th>
+              <th>Pickup</th>
               <th>Status</th>
               <th aria-label="Actions"></th>
             </tr>
@@ -58,11 +60,19 @@ export function Farmers() {
                 </td>
                 <td>{f.phone}</td>
                 <td>
+                  {f.pickup_pincode
+                    ? `${f.pickup_pincode}${f.pickup_address ? `, ${f.pickup_address}` : ''}`
+                    : <span className="muted">Not set</span>}
+                </td>
+                <td>
                   <span className={`pill ${f.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {f.is_active ? 'Active' : 'Inactive'}
                   </span>
                 </td>
                 <td className="row-actions">
+                  <button className="btn btn-ghost btn-sm" onClick={() => setEditing(f)}>
+                    Pickup address
+                  </button>
                   <button className="btn btn-ghost btn-sm" onClick={() => setResetting(f)}>
                     Reset password
                   </button>
@@ -78,7 +88,7 @@ export function Farmers() {
             ))}
             {farmers.length === 0 && (
               <tr>
-                <td colSpan={4} className="empty">
+                <td colSpan={5} className="empty">
                   No farmers yet. Add the first one.
                 </td>
               </tr>
@@ -91,6 +101,13 @@ export function Farmers() {
       {resetting && (
         <ResetPasswordModal farmer={resetting} onClose={() => setResetting(null)} />
       )}
+      {editing && (
+        <PickupAddressModal
+          farmer={editing}
+          onClose={() => setEditing(null)}
+          onDone={refresh}
+        />
+      )}
     </div>
   )
 }
@@ -99,10 +116,21 @@ function AddFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: () =
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
+  const [pickupAddress, setPickupAddress] = useState('')
+  const [pickupPincode, setPickupPincode] = useState('')
 
   const mutation = useMutation({
     mutationFn: () =>
-      api('/api/farmers/', { method: 'POST', body: { name, phone, password } }),
+      api('/api/farmers/', {
+        method: 'POST',
+        body: {
+          name,
+          phone,
+          password,
+          pickup_address: pickupAddress,
+          pickup_pincode: pickupPincode,
+        },
+      }),
     onSuccess: () => {
       onDone()
       onClose()
@@ -136,6 +164,32 @@ function AddFarmerModal({ onClose, onDone }: { onClose: () => void; onDone: () =
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
+      <h3 className="modal-subhead">Where they collect from</h3>
+      <p className="muted">
+        Used to work out the delivery charge on this farmer's produce, from how far they are from
+        the customer. Leave blank and their produce is charged the customer's pincode terms
+        instead, which is what happened before this existed.
+      </p>
+      <label className="field">
+        <span>Pickup address (optional)</span>
+        <input
+          className="input"
+          value={pickupAddress}
+          onChange={(e) => setPickupAddress(e.target.value)}
+          placeholder="House name, road"
+        />
+      </label>
+      <label className="field">
+        <span>Pickup pincode (optional)</span>
+        <input
+          className="input"
+          inputMode="numeric"
+          value={pickupPincode}
+          onChange={(e) => setPickupPincode(e.target.value)}
+          placeholder="676301"
+        />
+      </label>
+
       {errorMsg && <div className="login-error">{errorMsg}</div>}
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>
@@ -204,6 +258,81 @@ function ResetPasswordModal({ farmer, onClose }: { farmer: Farmer; onClose: () =
           </div>
         </>
       )}
+    </Modal>
+  )
+}
+
+
+function PickupAddressModal({
+  farmer,
+  onClose,
+  onDone,
+}: {
+  farmer: Farmer
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [address, setAddress] = useState(farmer.pickup_address ?? '')
+  const [pincode, setPincode] = useState(farmer.pickup_pincode ?? '')
+
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/api/farmers/${farmer.id}/`, {
+        method: 'PATCH',
+        body: { pickup_address: address, pickup_pincode: pincode },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = save.error instanceof ApiError ? save.error.message : ''
+
+  return (
+    <Modal title={`Pickup address: ${farmer.name || farmer.phone}`} onClose={onClose}>
+      <p className="muted">
+        Where this farmer collects produce from. Delivery on what they sell is charged by how far
+        this is from the customer. Leave it blank and their produce is charged the customer's
+        pincode terms instead.
+      </p>
+
+      <label className="field">
+        <span>Pickup address</span>
+        <input
+          className="input"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="House name, road"
+          autoFocus
+        />
+      </label>
+
+      <label className="field">
+        <span>Pickup pincode</span>
+        <input
+          className="input"
+          inputMode="numeric"
+          value={pincode}
+          onChange={(e) => setPincode(e.target.value)}
+          placeholder="676301"
+        />
+      </label>
+
+      <p className="notice">
+        The pincode must also be listed on the Delivery areas page with its location recorded, or
+        there is nothing to measure the distance from and the old terms apply.
+      </p>
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </button>
+      </div>
     </Modal>
   )
 }

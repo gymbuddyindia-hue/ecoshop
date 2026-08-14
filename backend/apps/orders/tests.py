@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -203,10 +203,15 @@ class CheckoutTests(OrderFixtureMixin, APITestCase):
         resp = self.client.post(reverse("orders:order-list"), payload, format="json")
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_farmer_cannot_checkout(self):
+    def test_a_farmer_cannot_checkout_to_someone_elses_address(self):
+        """Farmers may buy now (see FarmerAsBuyerTests), so this no longer
+        checks that they are refused outright. The address rule still binds
+        them exactly as it binds a customer: an order may only be sent to an
+        address you own."""
         self.client.force_authenticate(self.farmer_a)
         resp = self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
-        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("not yours", str(resp.data).lower())
 
 
 class OrderVisibilityTests(OrderFixtureMixin, APITestCase):
@@ -966,3 +971,391 @@ class TestAccountTests(OrderFixtureMixin, APITestCase):
             {"is_test_account": False},
         )
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class FarmerAsBuyerTests(OrderFixtureMixin, APITestCase):
+    """Farmers shop on the same terms as customers.
+
+    A farmer is a villager who also sells. They may buy a neighbour's produce,
+    but not their own: that would be money going to the department and 90% of it
+    coming straight back, for goods that never moved.
+    """
+
+    def _farmer_address(self):
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.post(
+            reverse("orders:address-list"),
+            {"label": "Home", "line": "Farm road", "pincode": "676301", "phone": "9000000002"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        return resp.data["id"]
+
+    def test_a_farmer_can_save_a_delivery_address(self):
+        address_id = self._farmer_address()
+        self.assertTrue(Address.objects.filter(id=address_id, customer=self.farmer_a).exists())
+
+    def test_a_farmer_can_buy_another_farmers_produce(self):
+        address_id = self._farmer_address()
+        resp = self.client.post(
+            reverse("orders:order-list"),
+            {
+                "address": address_id,
+                "payment_mode": PaymentMode.COD_CASH,
+                "items": [{"listing": self.listing_b.id, "qty": "2"}],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        order = Order.objects.get(id=resp.data["id"])
+        self.assertEqual(order.customer, self.farmer_a)
+        # Bought from farmer B, so B is the seller who has to deliver it.
+        self.assertEqual(
+            list(order.fulfilments.values_list("seller", flat=True)), [self.farmer_b.id]
+        )
+
+    def test_a_farmer_cannot_buy_their_own_produce(self):
+        address_id = self._farmer_address()
+        resp = self.client.post(
+            reverse("orders:order-list"),
+            {
+                "address": address_id,
+                "payment_mode": PaymentMode.COD_CASH,
+                "items": [{"listing": self.listing_a.id, "qty": "1"}],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("your own produce", str(resp.data).lower())
+        self.assertFalse(Order.objects.filter(customer=self.farmer_a).exists())
+
+    def test_a_rejected_self_purchase_leaves_stock_untouched(self):
+        address_id = self._farmer_address()
+        before = Listing.objects.get(id=self.listing_a.id).stock_qty
+        self.client.post(
+            reverse("orders:order-list"),
+            {
+                "address": address_id,
+                "payment_mode": PaymentMode.COD_CASH,
+                "items": [
+                    {"listing": self.listing_b.id, "qty": "1"},
+                    {"listing": self.listing_a.id, "qty": "1"},
+                ],
+            },
+            format="json",
+        )
+        # The whole checkout rolls back, so the neighbour's stock is not taken
+        # either. A half-applied order would be worse than a refused one.
+        self.assertEqual(Listing.objects.get(id=self.listing_a.id).stock_qty, before)
+        self.assertEqual(Listing.objects.get(id=self.listing_b.id).stock_qty, Decimal("10"))
+
+    def test_a_farmer_sees_their_purchases_and_nobody_elses(self):
+        address_id = self._farmer_address()
+        self.client.post(
+            reverse("orders:order-list"),
+            {
+                "address": address_id,
+                "payment_mode": PaymentMode.COD_CASH,
+                "items": [{"listing": self.listing_b.id, "qty": "1"}],
+            },
+            format="json",
+        )
+        # A customer's order that the farmer must never see in their purchases.
+        self.client.force_authenticate(self.customer)
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.get(reverse("orders:order-list"))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        customers = {row["customer"] for row in resp.data["results"]}
+        self.assertEqual(customers, {self.farmer_a.id})
+
+    def test_selling_work_does_not_appear_in_a_farmers_purchases(self):
+        """The customer's order gives farmer A work, not a purchase."""
+        self.client.force_authenticate(self.customer)
+        self.client.post(reverse("orders:order-list"), self.checkout_payload(), format="json")
+
+        self.client.force_authenticate(self.farmer_a)
+        resp = self.client.get(reverse("orders:order-list"))
+        self.assertEqual(resp.data["results"], [])
+
+    def test_a_controller_still_cannot_place_an_order(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("orders:order-list"), self.checkout_payload(), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class DistanceTests(TestCase):
+    """Straight-line distance between two located pincodes."""
+
+    def test_the_same_place_is_zero_apart(self):
+        from .distance import haversine_km
+
+        self.assertEqual(haversine_km(11.0, 76.0, 11.0, 76.0), Decimal("0.00"))
+
+    def test_a_known_separation_comes_out_right(self):
+        """One degree of latitude is about 111 km anywhere on Earth."""
+        from .distance import haversine_km
+
+        km = haversine_km(11.0, 76.0, 12.0, 76.0)
+        self.assertAlmostEqual(float(km), 111.19, places=1)
+
+    def test_distance_is_the_same_in_both_directions(self):
+        from .distance import haversine_km
+
+        there = haversine_km(11.07, 76.07, 11.15, 76.20)
+        back = haversine_km(11.15, 76.20, 11.07, 76.07)
+        self.assertEqual(there, back)
+
+    def test_an_unlocated_pincode_gives_no_distance_rather_than_zero(self):
+        """Zero would read as 'next door' and hand out free delivery."""
+        from .distance import distance_between_areas
+
+        located = ServiceableArea(pincode="676301", latitude=11.07, longitude=76.07)
+        blank = ServiceableArea(pincode="676302")
+        self.assertIsNone(distance_between_areas(located, blank))
+        self.assertIsNone(distance_between_areas(blank, located))
+        self.assertIsNone(distance_between_areas(located, None))
+
+
+class DistanceBandTests(TestCase):
+    """The department's distance pricing table."""
+
+    def setUp(self):
+        from .models import DeliveryDistanceBand
+
+        self.model = DeliveryDistanceBand
+        self.near = self.model.objects.create(
+            from_km=0, to_km=5, minimum_order_value=Decimal("100"),
+            delivery_charge=Decimal("20"),
+        )
+        self.mid = self.model.objects.create(
+            from_km=5, to_km=15, minimum_order_value=Decimal("200"),
+            delivery_charge=Decimal("40"),
+        )
+        self.far = self.model.objects.create(
+            from_km=15, to_km=None, minimum_order_value=Decimal("250"),
+            delivery_charge=Decimal("50"),
+        )
+
+    def test_a_distance_lands_in_exactly_one_band(self):
+        self.assertEqual(self.model.for_distance(Decimal("3")), self.near)
+        self.assertEqual(self.model.for_distance(Decimal("9")), self.mid)
+        self.assertEqual(self.model.for_distance(Decimal("40")), self.far)
+
+    def test_a_boundary_belongs_to_the_farther_band(self):
+        """Bands are half-open, so 5 km is 'mid', never both or neither."""
+        self.assertEqual(self.model.for_distance(Decimal("5")), self.mid)
+        self.assertEqual(self.model.for_distance(Decimal("15")), self.far)
+
+    def test_the_open_ended_band_catches_any_distance(self):
+        self.assertEqual(self.model.for_distance(Decimal("999")), self.far)
+
+    def test_an_inactive_band_is_ignored(self):
+        self.mid.is_active = False
+        self.mid.save()
+        self.assertIsNone(self.model.for_distance(Decimal("9")))
+
+    def test_delivery_is_free_at_or_above_the_minimum(self):
+        self.assertEqual(self.far.charge_for(Decimal("250")), Decimal("0.00"))
+        self.assertEqual(self.far.charge_for(Decimal("300")), Decimal("0.00"))
+
+    def test_the_charge_applies_below_the_minimum(self):
+        self.assertEqual(self.far.charge_for(Decimal("249.99")), Decimal("50"))
+
+
+class PerSellerDeliveryChargeTests(OrderFixtureMixin, APITestCase):
+    """Delivery is priced per seller and added up.
+
+    Each farmer makes their own trip, so one flat charge for the whole order
+    would either overcharge the near farmer's customer or undercharge the far
+    one's.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from .models import DeliveryDistanceBand
+
+        # Customer's pincode, and where it is.
+        self.dest = ServiceableArea.objects.get(pincode="676301")
+        self.dest.latitude, self.dest.longitude = Decimal("11.0000"), Decimal("76.0000")
+        self.dest.minimum_order_value = Decimal("500")   # fallback terms
+        self.dest.delivery_charge = Decimal("99")
+        self.dest.save()
+
+        # Near farmer: about 11 km north. Far farmer: about 55 km north.
+        self.near_area = ServiceableArea.objects.create(
+            pincode="676401", latitude=Decimal("11.1000"), longitude=Decimal("76.0000")
+        )
+        self.far_area = ServiceableArea.objects.create(
+            pincode="676501", latitude=Decimal("11.5000"), longitude=Decimal("76.0000")
+        )
+        self.farmer_a.pickup_pincode = "676401"
+        self.farmer_a.save()
+        self.farmer_b.pickup_pincode = "676501"
+        self.farmer_b.save()
+
+        DeliveryDistanceBand.objects.create(
+            from_km=0, to_km=15, minimum_order_value=Decimal("100"),
+            delivery_charge=Decimal("20"),
+        )
+        DeliveryDistanceBand.objects.create(
+            from_km=15, to_km=None, minimum_order_value=Decimal("250"),
+            delivery_charge=Decimal("50"),
+        )
+
+    def _place(self, items):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(
+            reverse("orders:order-list"), self.checkout_payload(items=items), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        return Order.objects.get(id=resp.data["id"])
+
+    def _by_seller(self, order):
+        return {f.seller_id: f for f in order.fulfilments.all()}
+
+    def test_each_seller_is_charged_for_their_own_distance(self):
+        # A: 2 x 40 = 80, 11 km away  -> near band, under 100 -> 20
+        # B: 3 x 30 = 90, 55 km away  -> far band, under 250  -> 50
+        order = self._place([
+            {"listing": self.listing_a.id, "qty": "2"},
+            {"listing": self.listing_b.id, "qty": "3"},
+        ])
+        f = self._by_seller(order)
+        self.assertEqual(f[self.farmer_a.id].delivery_charge, Decimal("20.00"))
+        self.assertEqual(f[self.farmer_b.id].delivery_charge, Decimal("50.00"))
+
+    def test_the_order_charge_is_the_sum_of_the_sellers(self):
+        order = self._place([
+            {"listing": self.listing_a.id, "qty": "2"},
+            {"listing": self.listing_b.id, "qty": "3"},
+        ])
+        self.assertEqual(order.delivery_charge, Decimal("70.00"))
+        self.assertEqual(order.items_total, Decimal("170.00"))
+        self.assertEqual(order.total, Decimal("240.00"))
+
+    def test_each_seller_gets_their_own_minimum_spend(self):
+        """Reaching free delivery with the near farmer must not also carry a
+        small side order from a farmer five times farther away."""
+        # A: 4 x 40 = 160 >= 100 -> free.  B: 1 x 30 = 30 < 250 -> 50.
+        order = self._place([
+            {"listing": self.listing_a.id, "qty": "4"},
+            {"listing": self.listing_b.id, "qty": "1"},
+        ])
+        f = self._by_seller(order)
+        self.assertEqual(f[self.farmer_a.id].delivery_charge, Decimal("0.00"))
+        self.assertEqual(f[self.farmer_b.id].delivery_charge, Decimal("50.00"))
+        self.assertEqual(order.delivery_charge, Decimal("50.00"))
+
+    def test_the_distance_is_recorded_on_the_order(self):
+        """Stored, not looked up later: a farmer moving house must never
+        rewrite what a past order was charged."""
+        order = self._place([{"listing": self.listing_a.id, "qty": "1"}])
+        f = self._by_seller(order)[self.farmer_a.id]
+        self.assertIsNotNone(f.distance_km)
+        self.assertAlmostEqual(float(f.distance_km), 11.1, places=0)
+
+    def test_a_farmer_with_no_pickup_pincode_uses_the_old_pincode_terms(self):
+        """Nothing breaks while the department is still collecting addresses."""
+        self.farmer_a.pickup_pincode = ""
+        self.farmer_a.save()
+        order = self._place([{"listing": self.listing_a.id, "qty": "1"}])
+        f = self._by_seller(order)[self.farmer_a.id]
+        # 40 < the destination's 500 minimum -> its 99 charge, and no distance.
+        self.assertEqual(f.delivery_charge, Decimal("99.00"))
+        self.assertIsNone(f.distance_km)
+
+    def test_an_unlocated_pickup_pincode_falls_back_rather_than_going_free(self):
+        """A missing coordinate must not read as 'next door'."""
+        self.near_area.latitude = None
+        self.near_area.longitude = None
+        self.near_area.save()
+        order = self._place([{"listing": self.listing_a.id, "qty": "1"}])
+        f = self._by_seller(order)[self.farmer_a.id]
+        self.assertEqual(f.delivery_charge, Decimal("99.00"))
+        self.assertIsNone(f.distance_km)
+
+    def test_collection_is_never_charged_delivery(self):
+        from .models import FulfilmentMethod
+
+        self.client.force_authenticate(self.customer)
+        payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
+        payload["fulfilment_method"] = FulfilmentMethod.PICKUP
+        resp = self.client.post(reverse("orders:order-list"), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        order = Order.objects.get(id=resp.data["id"])
+        self.assertEqual(order.delivery_charge, Decimal("0.00"))
+        self.assertEqual(order.fulfilments.first().delivery_charge, Decimal("0.00"))
+
+    def test_the_seller_subtotal_is_stored_per_fulfilment(self):
+        order = self._place([
+            {"listing": self.listing_a.id, "qty": "2"},
+            {"listing": self.listing_b.id, "qty": "3"},
+        ])
+        f = self._by_seller(order)
+        self.assertEqual(f[self.farmer_a.id].items_total, Decimal("80.00"))
+        self.assertEqual(f[self.farmer_b.id].items_total, Decimal("90.00"))
+
+
+class DistanceBandApiTests(OrderFixtureMixin, APITestCase):
+    """Only the department sets delivery prices; everyone may read them."""
+
+    def _payload(self, **over):
+        body = {
+            "from_km": "0", "to_km": "5",
+            "minimum_order_value": "100", "delivery_charge": "20",
+        }
+        body.update(over)
+        return body
+
+    def test_a_controller_can_add_a_band(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("orders:distanceband-list"), self._payload(), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+
+    def test_a_farmer_may_read_but_not_change_prices(self):
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:distanceband-list"), self._payload(), format="json")
+
+        self.client.force_authenticate(self.farmer_a)
+        self.assertEqual(
+            self.client.get(reverse("orders:distanceband-list")).status_code,
+            status.HTTP_200_OK,
+        )
+        resp = self.client.post(
+            reverse("orders:distanceband-list"), self._payload(from_km="90"), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_customer_cannot_set_their_own_delivery_price(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.post(
+            reverse("orders:distanceband-list"),
+            self._payload(delivery_charge="0"),
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_backwards_band_is_refused(self):
+        """5 to 2 km would silently match nothing and quietly go unpriced."""
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("orders:distanceband-list"),
+            self._payload(from_km="5", to_km="2"),
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("to_km", resp.data)
+
+    def test_an_open_ended_band_is_allowed(self):
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("orders:distanceband-list"),
+            self._payload(from_km="15", to_km=None),
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)

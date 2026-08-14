@@ -26,7 +26,14 @@ class FarmerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "phone", "name", "is_active", "is_test_account", "created_at"]
+        fields = [
+            "id", "phone", "name", "is_active", "is_test_account",
+            # Where this farmer collects from. Delivery on their produce is
+            # priced from how far this is from the customer, so a blank one
+            # quietly falls back to the department's own pincode terms.
+            "pickup_address", "pickup_pincode",
+            "created_at",
+        ]
         read_only_fields = fields
 
 
@@ -42,6 +49,13 @@ class FarmerWriteSerializer(serializers.Serializer):
     # Marks an account the office uses to try the app. Orders it places from now
     # on are recorded as tests and stay out of every money report.
     is_test_account = serializers.BooleanField(required=False)
+    # Set by a controller from the Farmers page; the farmer never types it.
+    pickup_address = serializers.CharField(
+        max_length=255, required=False, allow_blank=True
+    )
+    pickup_pincode = serializers.CharField(
+        max_length=10, required=False, allow_blank=True
+    )
 
     def validate_phone(self, value: str) -> str:
         try:
@@ -75,6 +89,8 @@ class FarmerWriteSerializer(serializers.Serializer):
             role=Role.FARMER,
             password=validated_data["password"],
             name=validated_data.get("name", ""),
+            pickup_address=validated_data.get("pickup_address", ""),
+            pickup_pincode=validated_data.get("pickup_pincode", ""),
         )
 
     def update(self, instance: User, validated_data) -> User:
@@ -84,7 +100,15 @@ class FarmerWriteSerializer(serializers.Serializer):
             instance.is_active = validated_data["is_active"]
         if "is_test_account" in validated_data:
             instance.is_test_account = validated_data["is_test_account"]
-        instance.save(update_fields=["name", "is_active", "is_test_account"])
+        for field in ("pickup_address", "pickup_pincode"):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        instance.save(
+            update_fields=[
+                "name", "is_active", "is_test_account",
+                "pickup_address", "pickup_pincode",
+            ]
+        )
         return instance
 
     def to_representation(self, instance: User):

@@ -33,11 +33,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ecoshop.farmer.data.CustomerOrder
+import com.ecoshop.farmer.ui.EcoTabBar
 import com.ecoshop.farmer.ui.LogoutButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomerOrdersScreen(cvm: CustomerViewModel, onLogout: () -> Unit, onTab: (String) -> Unit) {
+fun CustomerOrdersScreen(
+    cvm: CustomerViewModel,
+    onLogout: () -> Unit,
+    onTab: (String) -> Unit,
+    isFarmer: Boolean = false,
+) {
     val orders by cvm.orders.collectAsState()
     val cart by cvm.cart.collectAsState()
 
@@ -50,7 +56,7 @@ fun CustomerOrdersScreen(cvm: CustomerViewModel, onLogout: () -> Unit, onTab: (S
                 actions = { LogoutButton(onConfirm = onLogout) },
             )
         },
-        bottomBar = { CustomerTabBar(current = "orders", cartCount = cart.size, onTab = onTab) },
+        bottomBar = { EcoTabBar("purchases", cart.size, isFarmer, onTab) },
     ) { padding ->
         if (orders.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding)) {

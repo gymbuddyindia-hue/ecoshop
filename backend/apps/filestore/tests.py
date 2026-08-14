@@ -77,3 +77,47 @@ class AssetLinksTests(TestCase):
         install would open with a browser toolbar."""
         resp = self.client.get(self.url)
         self.assertNotIn(b"<!doctype html", resp.content.lower())
+
+
+class ServeStoredFileTests(TestCase):
+    """The public photo endpoint must never render an upload as a page.
+
+    StoredFile.content_type is whatever the uploading client claimed. A file can
+    be a valid image to Pillow and valid HTML at the same time, so echoing that
+    claim back would let a seller run script on the same origin the dashboard
+    keeps its login token on.
+    """
+
+    def _store(self, name: str, content_type: str, content: bytes = b"data"):
+        from .models import StoredFile
+
+        return StoredFile.objects.create(
+            name=name, content=content, content_type=content_type, size=len(content)
+        )
+
+    def test_a_real_image_type_is_served_as_that_type(self):
+        self._store("listings/1/a.png", "image/png")
+        resp = self.client.get("/files/listings/1/a.png")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/png")
+
+    def test_a_claimed_html_type_is_not_honoured(self):
+        self._store("listings/1/evil.gif", "text/html")
+        resp = self.client.get("/files/listings/1/evil.gif")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/octet-stream")
+
+    def test_a_claimed_svg_type_is_not_honoured(self):
+        """SVG is an image to a human and a script host to a browser."""
+        self._store("listings/1/x.svg", "image/svg+xml")
+        resp = self.client.get("/files/listings/1/x.svg")
+        self.assertEqual(resp["Content-Type"], "application/octet-stream")
+
+    def test_the_response_forbids_sniffing_and_scripting(self):
+        self._store("listings/1/b.jpg", "image/jpeg")
+        resp = self.client.get("/files/listings/1/b.jpg")
+        self.assertEqual(resp["X-Content-Type-Options"], "nosniff")
+        self.assertIn("default-src 'none'", resp["Content-Security-Policy"])
+
+    def test_a_missing_file_is_a_404(self):
+        self.assertEqual(self.client.get("/files/nope.png").status_code, 404)
