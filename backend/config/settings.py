@@ -5,6 +5,7 @@ Configuration is environment-driven (12-factor). Local development defaults to
 SQLite; production points DATABASE_URL at managed PostgreSQL. See .env.example.
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -235,6 +236,22 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
+    # How long a phone stays signed in between uses. The library's default is
+    # one day, which would sign out every farmer who did not open the app
+    # yesterday and every customer who shops once a week. The app tells people
+    # "you stay signed in", and there is no email or OTP to get back in with:
+    # a forgotten password is a trip to the office. So the session is long.
+    #
+    # What makes that safe is not the clock: rotation retires the token on every
+    # use, a password change or reset signs every device out, and deactivating
+    # an account does the same. Shorten it here if the department ever hands
+    # phones around.
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        days=int(os.getenv("DJANGO_REFRESH_TOKEN_DAYS", "30"))
+    ),
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=int(os.getenv("DJANGO_ACCESS_TOKEN_MINUTES", "15"))
+    ),
 }
 
 # In development, also expose DRF's clickable browsable API for manual testing.

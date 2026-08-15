@@ -249,8 +249,7 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
   - If it says the backup **FAILED**, do not treat the file as a backup. Fix the problem and run it again.
   - **Keep at least one copy off this computer** (cloud drive or external disk). A backup sitting only on the machine that dies is not a backup.
   - **The backup tool:** the script needs `pg_dump`, which is included with pgAdmin 4. It is already installed on the office computer used for setup. On a new computer, install it with `winget install --id PostgreSQL.pgAdmin`, then run `.\backup-database.ps1 -Check` to confirm the tool is found.
-  - **To restore**, use `scripts
-estore-database.ps1`. It refuses to write over a database whose name does not look like a scratch copy, so it cannot be pointed at the live one by accident.
+  - **To restore**, use `scripts/restore-database.ps1`. It refuses to write over a database whose name does not look like a scratch copy, so it cannot be pointed at the live one by accident.
     ```
     cd scripts
     pwsh -File restore-database.ps1 -BackupFile ecoshop-backup-YYYY-MM-DD.sql

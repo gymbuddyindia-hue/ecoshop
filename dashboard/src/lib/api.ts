@@ -46,20 +46,48 @@ function messageFromBody(status: number, body: unknown): string {
   return `Request failed (${status})`
 }
 
-async function refreshAccess(): Promise<boolean> {
+/**
+ * The refresh in progress, if there is one.
+ *
+ * Refresh tokens rotate: using one blacklists it server-side. A page that fires
+ * several queries at once (every dashboard page does) gets several 401s the
+ * moment the access token expires, and without this they would each post the
+ * same refresh token. The first would succeed and invalidate it; the rest would
+ * fail, and the office would watch half the page turn into "Could not load"
+ * every few minutes. So the first caller does the work and the others wait on
+ * the same promise.
+ */
+let refreshInFlight: Promise<boolean> | null = null
+
+async function doRefresh(): Promise<boolean> {
   const refresh = tokenStore.refresh
   if (!refresh) return false
-  const res = await fetch('/api/auth/token/refresh/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh }),
-  })
-  if (!res.ok) return false
-  // Refresh tokens rotate server-side: each refresh returns a NEW refresh
-  // token and blacklists the old one, so we must store the replacement.
-  const data = (await res.json()) as { access: string; refresh?: string }
-  tokenStore.set(data.access, data.refresh)
-  return true
+  try {
+    const res = await fetch('/api/auth/token/refresh/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh }),
+    })
+    if (!res.ok) return false
+    // Rotation again: the reply carries a NEW refresh token and the old one is
+    // already dead, so the replacement must be stored.
+    const data = (await res.json()) as { access: string; refresh?: string }
+    tokenStore.set(data.access, data.refresh)
+    return true
+  } catch {
+    // Offline or the server is asleep. Not a reason to sign anyone out: the
+    // tokens are still good and the next attempt can succeed.
+    return false
+  }
+}
+
+function refreshAccess(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefresh().finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
 }
 
 interface RequestOptions {

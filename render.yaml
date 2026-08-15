@@ -19,7 +19,10 @@ services:
     plan: free
     buildCommand: "./build.sh"
     startCommand: "cd backend && gunicorn config.wsgi --workers 2 --bind 0.0.0.0:$PORT"
-    healthCheckPath: /admin/login/
+    # Asks the database a trivial question, so this goes red in an outage. The
+    # admin login page (the old value here) answers 200 even when the database
+    # is unreachable and nobody can sign in, which is the wrong kind of green.
+    healthCheckPath: /healthz/
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.6"
