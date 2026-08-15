@@ -47,3 +47,8 @@ Thumbs.db
 # Saved database connection string for scripts/backup-database.ps1 (contains the DB password).
 /scripts/database-url.txt
 scripts/database-url.txt
+
+# Database backups. These hold the entire production dataset: every phone
+# number, address, order and the money ledger. They must never be committed,
+# whatever folder they happen to be written into.
+*.sql

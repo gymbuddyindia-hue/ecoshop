@@ -159,6 +159,10 @@ take a fresh backup.
 This is the step people skip, and it is the one that matters. A restore into an
 empty database can report success and leave you with nothing.
 
+**Replace only `PASTE_STRING_B_HERE`.** Everything else stays exactly as
+written, including the quotes. `orders_order` and `accounts_user` are the names
+of tables inside the database, not something to fill in.
+
 ```bash
 psql "PASTE_STRING_B_HERE" -c "select count(*) from orders_order;"
 ```
@@ -166,6 +170,35 @@ psql "PASTE_STRING_B_HERE" -c "select count(*) from orders_order;"
 ```bash
 psql "PASTE_STRING_B_HERE" -c "select count(*) from accounts_user;"
 ```
+
+So if the string you copied from Neon in Step 2 was
+
+```
+postgresql://ecoshop_owner:npg_K7xQ2mVp8Lz@ep-cool-sun-a1b2c3.ap-southeast-1.aws.neon.tech/ecoshop-rehearsal?sslmode=require
+```
+
+then the first command is, all on one line:
+
+```bash
+psql "postgresql://ecoshop_owner:npg_K7xQ2mVp8Lz@ep-cool-sun-a1b2c3.ap-southeast-1.aws.neon.tech/ecoshop-rehearsal?sslmode=require" -c "select count(*) from orders_order;"
+```
+
+and it prints something like
+
+```
+ count
+-------
+    13
+(1 row)
+```
+
+Two things that catch people out:
+
+- **Keep the double quotes.** The connection string contains `?` and `&`, which
+  PowerShell will misread if the string is not quoted.
+- **Check it ends in `/ecoshop-rehearsal`, not `/ecoshop`.** If it ends in
+  `/ecoshop` you have pasted the live string, and you are counting the live data
+  rather than testing your backup, which proves nothing.
 
 If `psql` is not recognised, use the full path, which the restore script printed
 when it ran:
