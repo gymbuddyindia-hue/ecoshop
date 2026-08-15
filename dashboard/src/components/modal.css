@@ -56,3 +56,21 @@
 @keyframes pop {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
 }
+
+/* Body text of an "are you sure?" dialog. Roomy on purpose: this is text that
+   has to actually be read before the button below it is pressed. */
+.confirm-body {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text);
+  margin-bottom: 0.25rem;
+}
+.confirm-body p {
+  margin: 0 0 0.6rem;
+}
+.confirm-body p:last-child {
+  margin-bottom: 0;
+}
+.confirm-body strong {
+  font-weight: 600;
+}

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api } from '../lib/api'
 import type { PendingPhoto } from '../lib/types'
 import './photo-checks.css'
@@ -19,6 +20,7 @@ export function PhotoChecks() {
     onSuccess: refresh,
   })
 
+  const confirm = useConfirm()
   const reject = useMutation({
     mutationFn: (p: PendingPhoto) =>
       api(`/api/listings/${p.listing}/photos/${p.id}/reject/`, { method: 'POST' }),
@@ -68,7 +70,20 @@ export function PhotoChecks() {
                 </button>
                 <button
                   className="btn btn-danger btn-sm"
-                  onClick={() => reject.mutate(p)}
+                  onClick={() =>
+                    confirm({
+                      title: 'Reject this photo?',
+                      body: (
+                        <p>
+                          The photo is removed from the listing and cannot be brought back. The
+                          farmer would have to take and upload it again.
+                        </p>
+                      ),
+                      confirmLabel: 'Reject photo',
+                      tone: 'danger',
+                      onConfirm: () => reject.mutate(p),
+                    })
+                  }
                   disabled={busy}
                 >
                   Reject

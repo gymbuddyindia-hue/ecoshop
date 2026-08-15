@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList, apiUpload } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Farmer, Listing, ListingStatus } from '../lib/types'
@@ -47,6 +48,7 @@ export function Listings() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['listings'] })
 
+  const confirm = useConfirm()
   const reject = useMutation({
     mutationFn: (l: Listing) => api(`/api/listings/${l.id}/reject/`, { method: 'POST' }),
     onSuccess: refresh,
@@ -150,7 +152,21 @@ export function Listings() {
                       </button>
                       <button
                         className="btn btn-ghost btn-sm"
-                        onClick={() => reject.mutate(l)}
+                        onClick={() =>
+                          confirm({
+                            title: `Reject ${l.item_name}?`,
+                            body: (
+                              <p>
+                                This turns down {l.seller_name || 'the farmer'}'s produce so it
+                                never goes on sale. Tell them why, or they will not know to
+                                correct it and list again.
+                              </p>
+                            ),
+                            confirmLabel: 'Reject listing',
+                            tone: 'danger',
+                            onConfirm: () => reject.mutate(l),
+                          })
+                        }
                         disabled={reject.isPending}
                       >
                         Reject
@@ -477,6 +493,7 @@ function PhotosModal({ listing, onClose, onDone }: DialogProps) {
 
   // The reject endpoint deletes the photo row and its file, which is exactly
   // what "remove" means here — it is not limited to unverified photos.
+  const confirm = useConfirm()
   const remove = useMutation({
     mutationFn: (photoId: number) =>
       api(`/api/listings/${listing.id}/photos/${photoId}/reject/`, { method: 'POST' }),
@@ -513,7 +530,15 @@ function PhotosModal({ listing, onClose, onDone }: DialogProps) {
                 )}
                 <button
                   className="btn btn-ghost btn-sm"
-                  onClick={() => remove.mutate(p.id)}
+                  onClick={() =>
+                    confirm({
+                      title: 'Remove this photo?',
+                      body: <p>The photo is deleted and cannot be brought back.</p>,
+                      confirmLabel: 'Remove photo',
+                      tone: 'danger',
+                      onConfirm: () => remove.mutate(p.id),
+                    })
+                  }
                   disabled={busy}
                 >
                   Remove

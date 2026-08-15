@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, apiList } from '../lib/api'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -21,6 +22,7 @@ export function Customers() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['customers'] })
 
+  const confirm = useConfirm()
   const toggleActive = useMutation({
     mutationFn: (c: Customer) =>
       api(`/api/customers/${c.id}/`, { method: 'PATCH', body: { is_active: !c.is_active } }),
@@ -91,14 +93,41 @@ export function Customers() {
                   </button>
                   <button
                     className="btn btn-ghost btn-sm"
-                    onClick={() => toggleActive.mutate(c)}
+                    onClick={() =>
+                      c.is_active
+                        ? confirm({
+                            title: `Deactivate ${c.name || c.phone}?`,
+                            body: <p>They will not be able to sign in or place orders. Past orders are kept.</p>,
+                            confirmLabel: 'Deactivate customer',
+                            tone: 'danger',
+                            onConfirm: () => toggleActive.mutate(c),
+                          })
+                        : toggleActive.mutate(c)
+                    }
                     disabled={toggleActive.isPending}
                   >
                     {c.is_active ? 'Deactivate' : 'Activate'}
                   </button>
                   <button
                     className="btn btn-ghost btn-sm"
-                    onClick={() => toggleTest.mutate(c)}
+                    onClick={() =>
+                      confirm({
+                        title: c.is_test_account
+                          ? `Treat ${c.name || c.phone} as a real customer?`
+                          : `Mark ${c.name || c.phone} as a test account?`,
+                        body: c.is_test_account ? (
+                          <p>Orders they place from now on will count in the money reports.</p>
+                        ) : (
+                          <p>
+                            Orders they place from now on stay out of every money report, so the
+                            office can try the app without moving a rupee. Orders already placed
+                            are not changed.
+                          </p>
+                        ),
+                        confirmLabel: c.is_test_account ? 'Treat as real' : 'Mark as test',
+                        onConfirm: () => toggleTest.mutate(c),
+                      })
+                    }
                     disabled={toggleTest.isPending}
                     title="Orders from a test account are excluded from every money report"
                   >

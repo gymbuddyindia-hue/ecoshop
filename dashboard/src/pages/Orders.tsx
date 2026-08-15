@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
 import { Modal } from '../components/Modal'
 import type { ControllerOrder, OrderFulfilment } from '../lib/types'
@@ -136,6 +137,7 @@ export function Orders() {
     qc.invalidateQueries({ queryKey: ['payouts'] })
   }
 
+  const confirm = useConfirm()
   const collectCash = useMutation({
     mutationFn: (order: ControllerOrder) =>
       api(`/api/orders/${order.id}/collect_cash/`, { method: 'POST' }),
@@ -276,7 +278,26 @@ export function Orders() {
                   {o.needs_approval && (
                     <button
                       className="btn btn-primary btn-sm"
-                      onClick={() => approve.mutate(o)}
+                      onClick={() =>
+                        confirm({
+                          title: `Approve order #${o.id}?`,
+                          body: (
+                            <>
+                              <p>
+                                This sends the order to its sellers. They are notified straight
+                                away and can start delivering.
+                              </p>
+                              <p>
+                                Approving cannot be undone. Ring the seller first and check the
+                                produce is really there. If the order is not genuine, use Void
+                                instead.
+                              </p>
+                            </>
+                          ),
+                          confirmLabel: 'Approve order',
+                          onConfirm: () => approve.mutate(o),
+                        })
+                      }
                       disabled={approve.isPending}
                       title="Send this order to its sellers so they can deliver it"
                     >
@@ -286,7 +307,19 @@ export function Orders() {
                   {needsCashCollection(o) && (
                     <button
                       className="btn btn-ghost btn-sm"
-                      onClick={() => collectCash.mutate(o)}
+                      onClick={() =>
+                        confirm({
+                          title: `Record cash collected for order #${o.id}?`,
+                          body: (
+                            <p>
+                              Only do this once the money is actually in hand. This is a money
+                              record and the Reports page counts it.
+                            </p>
+                          ),
+                          confirmLabel: 'Cash collected',
+                          onConfirm: () => collectCash.mutate(o),
+                        })
+                      }
                       disabled={collectCash.isPending}
                       title="The deliverer has taken the cash from the customer"
                     >

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { Controller } from '../lib/types'
@@ -19,6 +20,7 @@ export function Controllers() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['controllers'] })
 
+  const confirm = useConfirm()
   const toggleActive = useMutation({
     mutationFn: (c: Controller) =>
       api(`/api/controllers/${c.id}/`, { method: 'PATCH', body: { is_active: !c.is_active } }),
@@ -76,7 +78,22 @@ export function Controllers() {
                   {c.id !== user?.id && (
                     <button
                       className="btn btn-ghost btn-sm"
-                      onClick={() => toggleActive.mutate(c)}
+                      onClick={() =>
+                        c.is_active
+                          ? confirm({
+                              title: `Deactivate ${c.name || c.phone}?`,
+                              body: (
+                                <p>
+                                  This office login stops working immediately. Make sure someone
+                                  else can still sign in before you do this.
+                                </p>
+                              ),
+                              confirmLabel: 'Deactivate login',
+                              tone: 'danger',
+                              onConfirm: () => toggleActive.mutate(c),
+                            })
+                          : toggleActive.mutate(c)
+                      }
                       disabled={toggleActive.isPending}
                     >
                       {c.is_active ? 'Deactivate' : 'Activate'}

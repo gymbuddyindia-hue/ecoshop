@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { apiList } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import type { CustomerOrder } from '../lib/types'
 
 function paymentLabel(mode: string): string {
@@ -10,6 +12,12 @@ function paymentLabel(mode: string): string {
 }
 
 export function Orders() {
+  const { user } = useAuth()
+  const nav = useNavigate()
+  // Farmers see this same screen as their purchases, so it needs a way back to
+  // the produce they owe someone. A customer has no second list and sees none
+  // of this.
+  const isFarmer = user?.role === 'farmer'
   const { data, isLoading } = useQuery({
     queryKey: ['orders'],
     queryFn: () => apiList<CustomerOrder>('/api/orders/'),
@@ -19,14 +27,27 @@ export function Orders() {
     <div className="shop">
       <header className="shop-header">
         <div className="brand-line">
-          <strong>My orders</strong>
+          <strong>{isFarmer ? 'Things I bought' : 'My orders'}</strong>
         </div>
       </header>
+
+      {isFarmer && (
+        <div className="order-switch">
+          <span className="order-switch-current">Things I bought</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => nav('/my-orders')}>
+            To deliver
+          </button>
+        </div>
+      )}
 
       <main className="shop-body">
         {isLoading && <p className="empty-state">Loading…</p>}
         {data && data.length === 0 && (
-          <p className="empty-state">No orders yet. Your purchases will appear here.</p>
+          <p className="empty-state">
+            {isFarmer
+              ? 'You have not bought anything yet. This is not your delivery list; that is under To deliver.'
+              : 'No orders yet. Your purchases will appear here.'}
+          </p>
         )}
         {(data ?? []).map((order) => (
           <div className="order-card" key={order.id}>

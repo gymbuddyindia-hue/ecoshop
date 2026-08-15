@@ -12,10 +12,13 @@ import './account.css'
  */
 export function Account() {
   const { user } = useAuth()
-  const isCustomer = user?.role === 'customer'
   // Only sellers are notified today, so a customer would be given a switch that
   // controls nothing.
   const isFarmer = user?.role === 'farmer'
+  // Farmers buy as well as sell, and a buyer with no saved address cannot get
+  // through checkout, so the address book follows the ability to buy rather
+  // than the customer role.
+  const canBuy = user?.role === 'customer' || isFarmer
 
   return (
     <div className="shop">
@@ -28,7 +31,7 @@ export function Account() {
 
       <main className="shop-body">
         <ProfilePanel />
-        {isCustomer && <AddressBook />}
+        {canBuy && <AddressBook />}
         {isFarmer && <NotificationSettings />}
         <PasswordPanel />
 

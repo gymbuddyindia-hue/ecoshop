@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError } from '../lib/api'
 import type { DeliveryDistanceBand } from '../lib/types'
 
@@ -72,6 +73,7 @@ export function DistanceBands() {
     },
   })
 
+  const confirm = useConfirm()
   const remove = useMutation({
     mutationFn: (b: DeliveryDistanceBand) =>
       api(`/api/orders/distance-bands/${b.id}/`, { method: 'DELETE' }),
@@ -162,10 +164,48 @@ export function DistanceBands() {
                 <td>{Number(b.delivery_charge) > 0 ? `₹${b.delivery_charge}` : <span className="muted">Free</span>}</td>
                 <td>{b.is_active ? 'In use' : <span className="muted">Turned off</span>}</td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-ghost" onClick={() => toggle.mutate(b)}>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      b.is_active
+                        ? confirm({
+                            title: 'Turn this band off?',
+                            body: (
+                              <p>
+                                Distances it covers will have no band, so those orders fall back
+                                to the customer's pincode terms. Check the warning above after
+                                turning it off.
+                              </p>
+                            ),
+                            confirmLabel: 'Turn off',
+                            tone: 'danger',
+                            onConfirm: () => toggle.mutate(b),
+                          })
+                        : toggle.mutate(b)
+                    }
+                  >
                     {b.is_active ? 'Turn off' : 'Turn on'}
                   </button>
-                  <button className="btn btn-ghost" onClick={() => remove.mutate(b)}>Remove</button>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      confirm({
+                        title: 'Remove this band?',
+                        body: (
+                          <p>
+                            Removing it can leave a gap in the distances covered, and an order
+                            that falls into a gap is charged no delivery at all. Check the
+                            warning above afterwards.
+                          </p>
+                        ),
+                        confirmLabel: 'Remove band',
+                        tone: 'danger',
+                        onConfirm: () => remove.mutate(b),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
                 </td>
               </tr>
             ))}

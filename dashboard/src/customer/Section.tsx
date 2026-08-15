@@ -16,7 +16,10 @@ export function Section() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings', slug],
-    queryFn: () => apiList<Listing>(`/api/listings/?section=${encodeURIComponent(slug)}`),
+    // shop=1 asks for "things I could buy". For a customer it changes nothing;
+    // for a farmer it leaves their own produce out, so they cannot put in the
+    // cart something checkout would refuse.
+    queryFn: () => apiList<Listing>(`/api/listings/?shop=1&section=${encodeURIComponent(slug)}`),
   })
 
   async function onAdd(listing: Listing) {

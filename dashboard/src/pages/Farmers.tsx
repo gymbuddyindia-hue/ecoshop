@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -18,6 +19,7 @@ export function Farmers() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['farmers'] })
 
+  const confirm = useConfirm()
   const toggleActive = useMutation({
     mutationFn: (f: Farmer) =>
       api(`/api/farmers/${f.id}/`, { method: 'PATCH', body: { is_active: !f.is_active } }),
@@ -78,7 +80,23 @@ export function Farmers() {
                   </button>
                   <button
                     className="btn btn-ghost btn-sm"
-                    onClick={() => toggleActive.mutate(f)}
+                    onClick={() =>
+                      f.is_active
+                        ? confirm({
+                            title: `Deactivate ${f.name || f.phone}?`,
+                            body: (
+                              <p>
+                                They will not be able to sign in, and their produce comes off
+                                sale. Past listings and orders are kept. You can activate them
+                                again at any time.
+                              </p>
+                            ),
+                            confirmLabel: 'Deactivate farmer',
+                            tone: 'danger',
+                            onConfirm: () => toggleActive.mutate(f),
+                          })
+                        : toggleActive.mutate(f)
+                    }
                     disabled={toggleActive.isPending}
                   >
                     {f.is_active ? 'Deactivate' : 'Activate'}

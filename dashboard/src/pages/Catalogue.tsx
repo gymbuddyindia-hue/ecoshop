@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Section, Unit } from '../lib/types'
@@ -17,6 +18,7 @@ export function Catalogue() {
   const units = useQuery({ queryKey: ['units'], queryFn: () => apiList<Unit>('/api/catalogue/units/') })
   const items = useQuery({ queryKey: ['items'], queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/') })
 
+  const confirm = useConfirm()
   const deleteUnit = useMutation({
     mutationFn: (u: Unit) => api(`/api/catalogue/units/${u.id}/`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['units'] }),
@@ -66,7 +68,13 @@ export function Catalogue() {
                       <button
                         className="btn btn-danger btn-sm"
                         onClick={() => {
-                          if (window.confirm(`Delete unit "${u.name}"?`)) deleteUnit.mutate(u)
+                          confirm({
+                            title: `Delete unit "${u.name}"?`,
+                            body: <p>Listings already using it keep it. It stops being offered for new produce.</p>,
+                            confirmLabel: 'Delete unit',
+                            tone: 'danger',
+                            onConfirm: () => deleteUnit.mutate(u),
+                          })
                         }}
                       >
                         Delete

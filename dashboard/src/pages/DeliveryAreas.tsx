@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
 import { Modal } from '../components/Modal'
 import type { ServiceableArea } from '../lib/types'
@@ -45,6 +46,7 @@ export function DeliveryAreas() {
     onError: (e) => setError(e instanceof ApiError ? e.message : 'Could not add the pincode.'),
   })
 
+  const confirm = useConfirm()
   const toggle = useMutation({
     mutationFn: (a: ServiceableArea) =>
       api(`/api/orders/serviceable-areas/${a.id}/`, {
@@ -141,12 +143,40 @@ export function DeliveryAreas() {
                   <button className="btn btn-ghost btn-sm" onClick={() => setEditing(a.id)}>
                     Delivery terms
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => toggle.mutate(a)} disabled={toggle.isPending}>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      a.is_active
+                        ? confirm({
+                            title: `Stop delivering to ${a.pincode}?`,
+                            body: <p>Customers with an address in this pincode will not be able to check out for delivery.</p>,
+                            confirmLabel: 'Stop deliveries',
+                            tone: 'danger',
+                            onConfirm: () => toggle.mutate(a),
+                          })
+                        : toggle.mutate(a)
+                    }
+                    disabled={toggle.isPending}
+                  >
                     {a.is_active ? 'Pause' : 'Resume'}
                   </button>
                   <button
                     className="btn btn-danger btn-sm"
-                    onClick={() => { if (window.confirm(`Remove pincode ${a.pincode}?`)) remove.mutate(a) }}
+                    onClick={() =>
+                      confirm({
+                        title: `Remove pincode ${a.pincode}?`,
+                        body: (
+                          <p>
+                            It disappears from the delivery list along with its charges and its
+                            recorded location. If you only want to pause deliveries, stop them
+                            instead of removing.
+                          </p>
+                        ),
+                        confirmLabel: 'Remove pincode',
+                        tone: 'danger',
+                        onConfirm: () => remove.mutate(a),
+                      })
+                    }
                   >
                     Remove
                   </button>

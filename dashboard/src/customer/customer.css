@@ -428,3 +428,20 @@
   border-top: none;
   padding-top: 0;
 }
+
+/* The switch between a farmer's two order lists. Shows where you are and the
+   one tap to the other, so neither list has to be opened to identify it. */
+.order-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.order-switch-current {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}

@@ -55,7 +55,7 @@ export function FarmerOrders() {
     <div className="shop">
       <header className="shop-header">
         <div className="brand-line">
-          <strong>Orders</strong>
+          <strong>To deliver</strong>
           <span>{user?.name || 'Farmer'}</span>
         </div>
         <div className="header-actions">
@@ -64,6 +64,16 @@ export function FarmerOrders() {
         </div>
       </header>
       <NewOrderFlash />
+
+      {/* A farmer has two lists that could both be called "orders". Naming them
+          and linking across means neither has to be opened to work out which
+          one it is. */}
+      <div className="order-switch">
+        <span className="order-switch-current">To deliver</span>
+        <button className="btn btn-ghost btn-sm" onClick={() => nav('/orders')}>
+          Things I bought
+        </button>
+      </div>
 
       <main className="shop-body">
         {isLoading && <p className="empty-state">Loading…</p>}
