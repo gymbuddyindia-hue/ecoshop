@@ -57,7 +57,7 @@ fun ShopScreen(
                     Column {
                         Text("Eco-Shop", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Makkaraparamba Agricultural Office",
+                            "C/o Makkaraparamba Agricultural Office",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

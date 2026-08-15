@@ -16,7 +16,7 @@ export function Shop() {
       <header className="shop-header">
         <div className="brand-line">
           <strong>Eco-Shop</strong>
-          <span>Makkaraparamba Agricultural Office</span>
+          <span>C/o Makkaraparamba Agricultural Office</span>
         </div>
         <SignOutButton />
       </header>

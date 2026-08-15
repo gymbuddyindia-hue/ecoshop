@@ -42,7 +42,7 @@ export function Welcome() {
         height={96}
       />
       <h1>Eco-Shop</h1>
-      <p className="sub">Makkaraparamba Agricultural Office</p>
+      <p className="sub">C/o Makkaraparamba Agricultural Office</p>
 
       <form onSubmit={onSubmit}>
         <label className="field">

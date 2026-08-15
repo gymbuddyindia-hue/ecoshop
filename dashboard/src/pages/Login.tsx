@@ -34,8 +34,7 @@ export function Login() {
           height={120}
         />
         <h2>Eco-Shop</h2>
-        <p>Makkaraparamba Agricultural Office</p>
-        <p>Department of Agriculture</p>
+        <p>C/o Makkaraparamba Agricultural Office</p>
       </div>
 
       <div className="login-panel">

@@ -1,4 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { NewOrderFlash, NotificationBell } from './NotificationBell'
 import { SignOutButton } from './SignOutButton'
@@ -13,6 +15,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { to: '/orders', label: 'Orders', icon: '🧾' },
+  { to: '/approvals', label: 'Approvals', icon: '🛡️' },
   { to: '/listings', label: 'Listings', icon: '🧺' },
   { to: '/photo-checks', label: 'Photo checks', icon: '📷' },
   { to: '/inventory', label: 'Inventory', icon: '📦' },
@@ -30,6 +33,16 @@ export function Layout() {
   const navigate = useNavigate()
   const nav = NAV.filter((item) => !item.primaryOnly || user?.role === 'primary')
 
+  // How many changes are waiting on the Primary Controller. Badged in the
+  // sidebar because a request nobody looks at is a delivery nobody corrects,
+  // and the person who asked cannot chase it themselves.
+  const { data: approvals } = useQuery({
+    queryKey: ['approvals', 'pending-count'],
+    queryFn: () => api<{ pending: number }>('/api/approvals/pending-count/'),
+    refetchInterval: 60_000,
+  })
+  const waiting = approvals?.pending ?? 0
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -43,7 +56,7 @@ export function Layout() {
           />
           <div>
             <strong>Eco-Shop</strong>
-            <span className="brand-sub">Makkaraparamba Agricultural Office</span>
+            <span className="brand-sub">C/o Makkaraparamba Agricultural Office</span>
           </div>
         </div>
 
@@ -58,14 +71,17 @@ export function Layout() {
                 {item.icon}
               </span>
               {item.label}
+              {item.to === '/approvals' && waiting > 0 && (
+                <span className="nav-badge" aria-label={`${waiting} waiting`}>
+                  {waiting}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-foot muted">
-          Makkaraparamba Agricultural Office
-          <br />
-          Department of Agriculture
+          C/o Makkaraparamba Agricultural Office
           <br />
           <br />
           © 2026 GymBuddy India. All rights reserved.

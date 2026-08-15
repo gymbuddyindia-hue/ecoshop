@@ -44,7 +44,7 @@ fun LoginScreen(onLogin: suspend (String, String) -> Result<Unit>, onSignup: () 
     ) {
         Text("Eco-Shop", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text(
-            "Makkaraparamba Agricultural Office",
+            "C/o Makkaraparamba Agricultural Office",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
