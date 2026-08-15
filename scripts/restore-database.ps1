@@ -30,7 +30,8 @@ param(
     [string]$BackupFile,
     [string]$ConnectionString,
     [switch]$Live,
-    [switch]$Check
+    [switch]$Check,
+    [switch]$Verify
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,6 +68,61 @@ Write-Host "Using restore tool: $psql" -ForegroundColor DarkGray
 
 if ($Check) {
     Write-Host "Restore tool found. Nothing was changed." -ForegroundColor Green
+    exit 0
+}
+
+# --- Verify only ----------------------------------------------------------
+# Counting rows by hand means typing a psql command with a connection string
+# in it, and that string contains an '&' which PowerShell reads as an operator
+# unless the whole thing is quoted. Passing it as a variable, as below, sidesteps
+# the quoting entirely.
+if ($Verify) {
+    if (-not $ConnectionString) {
+        Write-Host ""
+        Write-Host "Paste the connection string of the database to COUNT." -ForegroundColor Cyan
+        Write-Host "Nothing appears as you paste, which is normal." -ForegroundColor DarkGray
+        $secure = Read-Host -AsSecureString "Connection string"
+        $ConnectionString = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
+            [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    }
+    if (-not $ConnectionString) {
+        Write-Host "No connection string given." -ForegroundColor Red
+        exit 1
+    }
+
+    $dbName = ''
+    if ($ConnectionString -match '/([^/?]+)(\?|$)') { $dbName = $Matches[1] }
+    Write-Host ""
+    Write-Host "Counting rows in: $dbName" -ForegroundColor Cyan
+    Write-Host ""
+
+    $tables = @(
+        @{ Label = 'Orders';    Table = 'orders_order' },
+        @{ Label = 'People';    Table = 'accounts_user' },
+        @{ Label = 'Listings';  Table = 'listings_listing' }
+    )
+    $any = $false
+    foreach ($t in $tables) {
+        $out = & $psql $ConnectionString --tuples-only --no-align `
+            -c "select count(*) from $($t.Table);" 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host ("  {0,-10} {1}" -f $t.Label, ($out | Select-Object -Last 1).Trim()) -ForegroundColor Green
+            $any = $true
+        } else {
+            Write-Host ("  {0,-10} could not be read" -f $t.Label) -ForegroundColor Red
+            Write-Host "    $out" -ForegroundColor DarkGray
+        }
+    }
+
+    Write-Host ""
+    if ($any) {
+        Write-Host "Compare these with the live site. Close is fine; zero is not," -ForegroundColor Cyan
+        Write-Host "unless your shop really is empty." -ForegroundColor Cyan
+    } else {
+        Write-Host "Nothing could be read. Either the connection string is wrong," -ForegroundColor Red
+        Write-Host "or the restore did not actually put anything there." -ForegroundColor Red
+        exit 1
+    }
     exit 0
 }
 
@@ -163,8 +219,8 @@ if ($code -ne 0) {
 
 Write-Host "Restore complete in $elapsed seconds." -ForegroundColor Green
 Write-Host ""
-Write-Host "Now check it actually holds your data. Against the SAME database:" -ForegroundColor Cyan
-Write-Host '    psql "<that connection string>" -c "\dt"' -ForegroundColor DarkGray
-Write-Host '    psql "<that connection string>" -c "select count(*) from orders_order;"' -ForegroundColor DarkGray
+Write-Host "Now check it actually holds your data. Run this and paste the SAME" -ForegroundColor Cyan
+Write-Host "connection string you just used:" -ForegroundColor Cyan
+Write-Host "    pwsh -File restore-database.ps1 -Verify" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "Write down today's date and how long it took. That is the rehearsal." -ForegroundColor Cyan

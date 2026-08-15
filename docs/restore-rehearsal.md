@@ -159,59 +159,39 @@ take a fresh backup.
 This is the step people skip, and it is the one that matters. A restore into an
 empty database can report success and leave you with nothing.
 
-**Replace only `PASTE_STRING_B_HERE`.** Everything else stays exactly as
-written, including the quotes. `orders_order` and `accounts_user` are the names
-of tables inside the database, not something to fill in.
+From the `scripts` folder:
 
 ```bash
-psql "PASTE_STRING_B_HERE" -c "select count(*) from orders_order;"
+pwsh -File restore-database.ps1 -Verify
 ```
 
-```bash
-psql "PASTE_STRING_B_HERE" -c "select count(*) from accounts_user;"
-```
-
-So if the string you copied from Neon in Step 2 was
+Paste the **same connection string B** you just restored into. It counts the
+rows and prints something like:
 
 ```
-postgresql://ecoshop_owner:npg_K7xQ2mVp8Lz@ep-cool-sun-a1b2c3.ap-southeast-1.aws.neon.tech/ecoshop-rehearsal?sslmode=require
+Counting rows in: ecoshop-rehearsal
+
+  Orders     13
+  People     24
+  Listings   31
 ```
 
-then the first command is, all on one line:
+Compare those with the live site: the Orders page and the Customers page should
+show roughly the same counts. Roughly, not exactly, because orders may have been
+placed between the backup and now.
 
-```bash
-psql "postgresql://ecoshop_owner:npg_K7xQ2mVp8Lz@ep-cool-sun-a1b2c3.ap-southeast-1.aws.neon.tech/ecoshop-rehearsal?sslmode=require" -c "select count(*) from orders_order;"
-```
+**Zero rows, when your shop is not empty, means the restore did not work.**
 
-and it prints something like
+This mode only reads. It cannot change anything, so it is safe to run against
+any database, including the live one if you want something to compare against.
 
-```
- count
--------
-    13
-(1 row)
-```
-
-Two things that catch people out:
-
-- **Keep the double quotes.** The connection string contains `?` and `&`, which
-  PowerShell will misread if the string is not quoted.
-- **Check it ends in `/ecoshop-rehearsal`, not `/ecoshop`.** If it ends in
-  `/ecoshop` you have pasted the live string, and you are counting the live data
-  rather than testing your backup, which proves nothing.
-
-If `psql` is not recognised, use the full path, which the restore script printed
-when it ran:
-
-```bash
-& "$env:LOCALAPPDATA\Programs\pgAdmin 4\runtime\psql.exe" "PASTE_STRING_B_HERE" -c "select count(*) from orders_order;"
-```
-
-Compare those numbers with the live site: the Orders page and the Customers page
-should show roughly the same counts. Roughly, not exactly, because orders may
-have been placed between the backup and now.
-
-If the counts are zero and your shop is not empty, the restore did not work.
+> **Why not just type a `psql` command?** Because the connection string contains
+> an `&`, and PowerShell treats that as an operator unless the whole string is
+> wrapped in double quotes, which is easy to forget and gives a confusing
+> "ampersand is not allowed" error. `psql` is also usually not on the PATH, so
+> the command fails a second way even when the quoting is right. `-Verify`
+> avoids both: it finds the tool itself and passes the string as a variable,
+> which PowerShell does not re-parse.
 
 ---
 
