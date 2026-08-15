@@ -22,13 +22,12 @@ GymBuddy India has already completed the technical setup. As of this guide:
 - **The server and dashboard are live** at **`https://www.ecoshopkerala.com`**.
 - **Photo storage is on** (photos are saved in the database and survive updates).
 - **The privacy policy is live** at **`https://www.ecoshopkerala.com/privacy/`**.
-- **People can install and use it today, on iPhone and Android**, straight from the web address (Section 8), with no Play Store needed. This is the fastest way to launch.
-- **Eco-Shop is delivered as an installable website (a PWA)**, which works on both Android and iPhone with no app store. That is the launch route; the Play Store is not being used.
+- **Eco-Shop is delivered as an installable website (a PWA)**, straight from the web address (Section 8). It works on **both iPhone and Android** with no app store, and that is the launch route. The Play Store is not being used.
 - **A native Android app is also built and signed**, kept for the future. You have two files:
-  - **`Eco-Shop-v0.3.aab`** the file you upload to the Google Play Store.
-  - **`Eco-Shop-v0.3.apk`** an installable copy for testing on an Android phone right now.
+  - **`Eco-Shop-v0.4.aab`** the file that would be uploaded to the Google Play Store.
+  - **`Eco-Shop-v0.4.apk`** an installable copy for testing on an Android phone.
 
-So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **share the web address so people install it (Section 8)**. Publishing to the Play Store (also Section 8) can follow once your developer-account verification is done. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
+So the only steps left for go-live are: **finish the dashboard setup (Section 7)** and **share the web address so people install it (Section 8)**. Sections 4 to 6 are kept as a record of how the server was set up, in case it ever needs to be rebuilt.
 
 ---
 
@@ -175,6 +174,14 @@ Sign in at your web address, then:
 
 At this point you are live for **Cash on Delivery** and **UPI at delivery** orders.
 
+**Optional, and only when you want distance-based delivery charges on farmers'
+produce.** Until all three of these are done, every order is charged exactly as
+it is today, so there is no rush and nothing breaks if you stop halfway.
+
+6. **Delivery areas:** open each pincode and record its **location** (latitude and longitude). In Google Maps, right click the place and click the numbers at the top of the menu to copy them.
+7. **Farmers:** set each farmer's **pickup pincode**, which must be one of the pincodes above. Farmers added before this existed will have it blank.
+8. **Distance charges:** add the bands, for example 0 to 5 km, 5 to 15 km, and 15 km and above, each with its own minimum order and charge. Leave the last band's "up to" empty so it covers every longer distance. The page warns you if the bands leave a gap or overlap; take those warnings seriously, because a gap means an order that falls into it is charged nothing at all.
+
 Your privacy policy is also live at your web address followed by `/privacy/`, that is `https://www.ecoshopkerala.com/privacy/`. You will need this link when publishing the app.
 
 ---
@@ -199,13 +206,13 @@ This is the recommended way to launch immediately. The Play Store app below is t
 
 **The app is already built and signed by GymBuddy India.** You have two files:
 
-- **`Eco-Shop-v0.3.aab`** the file you upload to the Google Play Store.
-- **`Eco-Shop-v0.3.apk`** an installable copy to test on an Android phone before publishing.
+- **`Eco-Shop-v0.4.aab`** the file you upload to the Google Play Store.
+- **`Eco-Shop-v0.4.apk`** an installable copy to test on an Android phone before publishing.
 
 Both are already set to talk to your live server. You do **not** need any developer tools to publish; only a Google Play Console account.
 
 ### A. Test it on a phone first (recommended)
-1. Copy `Eco-Shop-v0.3.apk` to an Android phone.
+1. Copy `Eco-Shop-v0.4.apk` to an Android phone.
 2. Tap it and allow "install from unknown sources" if asked.
 3. Open the app and create a customer account (sign up with a mobile number). That confirms the app is talking to your live server. The first action after a quiet spell may take up to a minute while the free server wakes; this is normal.
 4. To see products, add a department item (or a farmer's listing) from the dashboard, then browse in the app.
@@ -215,7 +222,7 @@ Both are already set to talk to your live server. You do **not** need any develo
 2. Click **Create app** and fill in the listing: app name (Eco-Shop), short and full description, app icon, screenshots, and category.
 3. Provide the **privacy policy URL**: `https://www.ecoshopkerala.com/privacy/`.
 4. Complete the **Data safety** and **Content rating** questionnaires (the app collects names, mobile numbers and delivery addresses, which you declare here).
-5. Upload **`Eco-Shop-v0.3.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
+5. Upload **`Eco-Shop-v0.4.aab`**. Accept **Play App Signing** when offered (Google securely manages the final signing key).
 6. Start with **Internal testing** to try it on a few office phones, then move to **Production** and submit for review. The first review usually takes a few days.
 
 > If filling in the Play Console listing is uncomfortable without technical help, GymBuddy India can do the upload for you, either from your account (add gymbuddyindia@gmail.com as a user in Play Console) or by publishing on your behalf.
@@ -227,7 +234,7 @@ To build a new version (for example after a change, or to point at a custom doma
 ```
 gradlew bundleRelease -PapiBaseUrl=https://www.ecoshopkerala.com/
 ```
-This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 3, versionName 0.3).
+This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before each new release, increase `versionCode` (and update `versionName`) in `android/app/build.gradle.kts` (currently versionCode 4, versionName 0.4).
 
 > **Target API level.** Google Play rejects new uploads that target an old version of Android, and the required level rises every year (API 36 from 31 August 2026). `targetSdk` and `compileSdk` in `android/app/build.gradle.kts` must be raised to match, which usually also means raising the Android Gradle Plugin and Gradle versions. This is the one piece of routine maintenance the app cannot skip.
 
@@ -272,18 +279,27 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
 All from the dashboard at your web address:
 
 - **Listings and Photo checks:** approve farmer produce and set the final price; **list produce for a farmer** who cannot use the app themselves (use the "+ List for a farmer" button, choose the farmer, item, price and stock, and it goes on sale immediately and the sale is credited to that farmer, exactly as if they had listed it); add the office's own stock with "+ Add department item"; approve photos farmers add to live listings; pull a listing from sale with a reason. Farmers can still list for themselves; the office listing on their behalf is an extra help, not a replacement.
-- **Farmers and Customers:** add or deactivate farmer accounts; reset a password for anyone who forgot theirs.
+- **Orders:** **approve every new order** before its seller is told about it. This is the first thing to do each day. Nothing reaches a farmer until you approve it, which is deliberate: it gives you the chance to ring them and check the produce is really there. Use **Void** with a reason for an order that is not real; voided orders stay on the record but leave every money report.
+- **Farmers and Customers:** add or deactivate farmer accounts; set a farmer's **pickup address**, which decides the delivery charge on what they sell; reset a password for anyone who forgot theirs. Mark an office account as a **test account** so its orders stay out of the money reports.
+- **Distance charges:** set what delivery costs over a given distance for farmers' produce.
 - **Delivery areas:** manage which pincodes you deliver to.
 - **Inventory:** see total live stock per item across farmers.
 - **Reports:** the money ledger (every sale, department and farmer share), the payout sheet showing what to pay each farmer, and CSV export. Confirm cash or UPI collection with **Confirm payment** so it enters the ledger.
 
-Farmers use the app to list produce, add photos, see orders assigned to them, show the department UPI QR at UPI deliveries, and mark deliveries done. Customers use the app to browse, save addresses, and order (Cash on Delivery or UPI at delivery for now).
+Farmers use the app to list produce, add photos, see orders assigned to them, show the department UPI QR at UPI deliveries, and mark deliveries done. **Farmers can also buy**, on the same terms as any customer, except that they cannot buy their own produce. Customers use the app to browse, save addresses, and order (Cash on Delivery or UPI at delivery for now).
+
+> The full guide to using Eco-Shop, for the office, farmers and customers alike,
+> is **[ECOSHOP-GUIDE.md](ECOSHOP-GUIDE.md)**, also supplied as
+> **Eco-Shop Complete Guide.docx**. Give that to office staff rather than this
+> document, which is about looking after the server.
 
 ---
 
 ## 12. Limitations and support
 
-- No dedicated iPhone (App Store) app yet. iPhone users get the full experience through the browser install (Section 8); only the Google Play Store listing is Android-specific.
+- There is no app store listing on either platform, by choice. Everyone installs from the web address (Section 8), which works on iPhone and Android alike.
+- **Nothing alerts anyone if the site is attacked.** Failed logins are recorded and an account locks after five failures, but no one is watching. See [docs/security-audit.md](docs/security-audit.md).
+- **The database backup has never been restored as a test.** A backup nobody has restored is a rumour rather than a plan. Rehearse it once (Section 9).
 - Online card or UPI prepayment needs the developer step in Section 10; cash and UPI at delivery work now.
 - Initial setup, the app build, and Razorpay need a technical person; everything else is done from the dashboard.
 
