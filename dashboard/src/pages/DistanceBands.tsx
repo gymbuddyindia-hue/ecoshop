@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from '../components/Confirm'
 import { api, ApiError } from '../lib/api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 import type { DeliveryDistanceBand } from '../lib/types'
 
 /**
@@ -51,7 +53,17 @@ export function DistanceBands() {
   const [minimum, setMinimum] = useState('')
   const [charge, setCharge] = useState('')
 
+  const [sentForApproval, setSentForApproval] = useState('')
+
   const refresh = () => qc.invalidateQueries({ queryKey: ['distance-bands'] })
+
+  /** Either the change happened, or it went to the Primary Controller.
+   *  Every change on this page is a change to what a customer pays, so all
+   *  three mutations below go through here. */
+  const settle = (result: unknown) => {
+    setSentForApproval(filedForApproval(result) ?? '')
+    refresh()
+  }
 
   const add = useMutation({
     mutationFn: () =>
@@ -64,12 +76,12 @@ export function DistanceBands() {
           delivery_charge: charge || '0',
         },
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       setFromKm('')
       setToKm('')
       setMinimum('')
       setCharge('')
-      refresh()
+      settle(result)
     },
   })
 
@@ -77,7 +89,7 @@ export function DistanceBands() {
   const remove = useMutation({
     mutationFn: (b: DeliveryDistanceBand) =>
       api(`/api/orders/distance-bands/${b.id}/`, { method: 'DELETE' }),
-    onSuccess: refresh,
+    onSuccess: settle,
   })
 
   const toggle = useMutation({
@@ -86,7 +98,7 @@ export function DistanceBands() {
         method: 'PATCH',
         body: { is_active: !b.is_active },
       }),
-    onSuccess: refresh,
+    onSuccess: settle,
   })
 
   const error = add.error instanceof ApiError ? add.error.message : ''
@@ -107,8 +119,16 @@ export function DistanceBands() {
             customer. The department's own stock is not charged this way: it uses the terms set
             against each pincode on the Delivery areas page.
           </p>
+          <p className="muted">
+            Only the Primary Controller can change these. Anything another controller adds,
+            changes, turns off or removes here is sent to them first.
+          </p>
         </div>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
 
       <form
         className="card"

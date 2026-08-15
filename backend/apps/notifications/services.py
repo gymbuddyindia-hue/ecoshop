@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 
-from apps.accounts.models import CONTROLLER_ROLES, User
+from apps.accounts.models import CONTROLLER_ROLES, Role, User
 
 from .models import Notification, NotificationKind, NotificationPreference
 
@@ -103,6 +103,54 @@ def notify_order_released(order) -> list[Notification]:
     if not pending:
         return []
     return Notification.objects.bulk_create(pending)
+
+
+def notify_approval_requested(approval) -> list[Notification]:
+    """Tell the Primary Controllers that a change is waiting on them.
+
+    Deliberately not subject to the new-order switch. That setting is about a
+    feed of things happening; this is a request addressed to them personally,
+    and the change it asks for does not happen until they answer. A wrong
+    delivery nobody is told about is a wrong delivery nobody corrects.
+
+    Nothing is linked to an order even when the request is about one, because
+    most of these are not: a pincode, a farmer, a delivery charge. The
+    Approvals page is where they all read the same way.
+    """
+    primary_ids = list(
+        User.objects.filter(
+            role=Role.PRIMARY_CONTROLLER, is_active=True
+        ).values_list("id", flat=True)
+    )
+    who = approval.requested_by.name or approval.requested_by.phone
+
+    pending = [
+        Notification(
+            recipient_id=primary_id,
+            kind=NotificationKind.APPROVAL_REQUESTED,
+            title="A change needs your approval",
+            body=f"{who}: {approval.summary}"[:300],
+        )
+        for primary_id in primary_ids
+        # The requester being a Primary Controller means they did it themselves
+        # and the row is a record, not a question. Telling them about their own
+        # action would be noise.
+        if primary_id != approval.requested_by_id
+    ]
+
+    if not pending:
+        return []
+    return Notification.objects.bulk_create(pending)
+
+
+def safe_notify_approval_requested(approval) -> None:
+    """Never let a missed message stop a request being filed."""
+    try:
+        notify_approval_requested(approval)
+    except Exception:
+        logger.exception(
+            "Could not create approval notifications for request id=%s", approval.id
+        )
 
 
 def _safely(action, order, what: str) -> None:

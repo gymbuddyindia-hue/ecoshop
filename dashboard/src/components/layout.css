@@ -67,6 +67,20 @@
   font-size: 1.05rem;
 }
 
+/* How many changes are waiting on the Primary Controller. Pushed to the far
+   end so the count reads as a queue length, not part of the label. */
+.nav-badge {
+  margin-left: auto;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .sidebar-foot {
   margin-top: auto;
   font-size: var(--text-xs);

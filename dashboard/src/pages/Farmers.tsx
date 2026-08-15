@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
@@ -11,6 +13,7 @@ export function Farmers() {
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<Farmer | null>(null)
   const [editing, setEditing] = useState<Farmer | null>(null)
+  const [sentForApproval, setSentForApproval] = useState('')
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['farmers'],
@@ -20,10 +23,16 @@ export function Farmers() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['farmers'] })
 
   const confirm = useConfirm()
+  // Deactivating is what the office calls removing a farmer, so only the
+  // Primary Controller can complete it. Anyone else's click is sent to them,
+  // and the banner is how they find that out.
   const toggleActive = useMutation({
     mutationFn: (f: Farmer) =>
       api(`/api/farmers/${f.id}/`, { method: 'PATCH', body: { is_active: !f.is_active } }),
-    onSuccess: refresh,
+    onSuccess: (result) => {
+      setSentForApproval(filedForApproval(result) ?? '')
+      refresh()
+    },
   })
 
   if (isLoading) return <div className="page-state">Loading farmers…</div>
@@ -42,6 +51,10 @@ export function Farmers() {
           + Add farmer
         </button>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
 
       <div className="card">
         <table className="table">
@@ -85,11 +98,18 @@ export function Farmers() {
                         ? confirm({
                             title: `Deactivate ${f.name || f.phone}?`,
                             body: (
-                              <p>
-                                They will not be able to sign in, and their produce comes off
-                                sale. Past listings and orders are kept. You can activate them
-                                again at any time.
-                              </p>
+                              <>
+                                <p>
+                                  They will not be able to sign in, and their produce comes off
+                                  sale. Past listings and orders are kept. You can activate them
+                                  again at any time.
+                                </p>
+                                <p>
+                                  Only the Primary Controller can remove a farmer. If you are not
+                                  them, this is sent to them and nothing changes until they allow
+                                  it.
+                                </p>
+                              </>
                             ),
                             confirmLabel: 'Deactivate farmer',
                             tone: 'danger',

@@ -19,6 +19,7 @@ from .models import (
     Order,
     OrderItem,
     PaymentMode,
+    PaymentStatus,
     ServiceableArea,
 )
 
@@ -863,13 +864,24 @@ class VoidOrderTests(OrderFixtureMixin, APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(self.order.ledger_entries.exists())
 
-    def test_an_order_already_in_the_ledger_cannot_be_voided(self):
-        """The ledger is append-only, so the way back is a refund, not an edit."""
+    def test_an_order_already_in_the_ledger_can_still_be_voided(self):
+        """A delivery is sometimes recorded that never happened, so the office
+        has to be able to correct it after the money was confirmed. The ledger
+        rows stay (it is append-only) and simply stop counting."""
         self.client.post(reverse("orders:order-confirm-payment", args=[self.order.id]))
+        booked = self.order.ledger_entries.count()
+
         resp = self._void()
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.order.refresh_from_db()
-        self.assertFalse(self.order.is_void)
+        self.assertTrue(self.order.is_void)
+        self.assertEqual(self.order.ledger_entries.count(), booked)
+
+    def test_voiding_a_paid_order_marks_the_money_as_owed_back(self):
+        self.client.post(reverse("orders:order-confirm-payment", args=[self.order.id]))
+        self._void()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, PaymentStatus.REFUNDED)
 
     def test_voiding_twice_is_refused(self):
         self._void()

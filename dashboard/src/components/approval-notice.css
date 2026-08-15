@@ -1,0 +1,23 @@
+.approval-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d8c48a;
+  border-left: 4px solid #b4881f;
+  border-radius: 10px;
+  background: #fdf6e3;
+  color: #4a3a10;
+}
+
+.approval-notice p {
+  margin: 0;
+  flex: 1;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.approval-notice-icon {
+  font-size: 1.15rem;
+}

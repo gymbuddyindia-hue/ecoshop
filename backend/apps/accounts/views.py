@@ -18,8 +18,16 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
+from apps.approvals.gate import (
+    ApprovalAction,
+    GuardedAction,
+    needs_primary_approval,
+    record_done,
+)
+
 from .models import CONTROLLER_ROLES, Role, User
 from .permissions import IsController, IsPrimaryController
+from .services import deactivate_farmer
 from .sessions import revoke_all_sessions
 from .serializers import (
     ChangePasswordSerializer,
@@ -42,6 +50,18 @@ GENERIC_LOGIN_ERROR = "Incorrect mobile number or password."
 
 LOCKOUT_MAX_FAILURES = 5
 LOCKOUT_SECONDS = 15 * 60
+
+
+def _reads_as_false(value) -> bool:
+    """Whether a request field means "off".
+
+    A JSON body sends a real boolean; an HTML form sends the string "false".
+    Both have to be read the same way, or a farmer would be removed without the
+    Primary Controller ever being asked.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in {"false", "0"}
+    return value is False or value == 0
 
 
 def _mask(phone: str) -> str:
@@ -130,7 +150,13 @@ class FarmerViewSet(
     viewsets.GenericViewSet,
 ):
     """Controllers add and manage farmer accounts (§3). No delete: farmers are
-    deactivated (is_active=False), never removed, so their listings/orders survive."""
+    deactivated (is_active=False), never removed, so their listings/orders survive.
+
+    That deactivation is what the office calls removing a farmer, and it takes
+    away someone's living, so only the Primary Controller can complete it.
+    Another controller's click is filed as a request for them to allow. Adding a
+    farmer, correcting a name or address, and putting a farmer back stay
+    immediate."""
 
     permission_classes = [IsController]
     http_method_names = ["get", "post", "patch", "head", "options"]
@@ -140,6 +166,29 @@ class FarmerViewSet(
         if self.action in {"create", "update", "partial_update"}:
             return FarmerWriteSerializer
         return FarmerSerializer
+
+    def update(self, request, *args, **kwargs):
+        farmer = self.get_object()
+        removing = _reads_as_false(request.data.get("is_active")) and farmer.is_active
+        if not removing:
+            return super().update(request, *args, **kwargs)
+
+        who = farmer.name or farmer.phone
+        guarded = GuardedAction(
+            action=ApprovalAction.FARMER_DEACTIVATE,
+            target_id=farmer.pk,
+            target_label=who,
+            summary=(
+                f"Remove the farmer {who} ({farmer.phone}). They can no longer "
+                "sign in, and their listings stop being sold."
+            ),
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+
+        deactivate_farmer(farmer)
+        record_done(request, guarded)
+        return Response(FarmerSerializer(farmer).data)
 
     @action(detail=True, methods=["post"], url_path="reset-password")
     def reset_password(self, request, pk=None):

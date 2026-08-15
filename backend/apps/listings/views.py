@@ -113,6 +113,11 @@ class ListingViewSet(viewsets.ModelViewSet):
         # answer is unchanged.
         if self.request.query_params.get("shop") in {"1", "true"}:
             base = base.filter(status=ListingStatus.LIVE).exclude(seller=user)
+            # Never offer produce from a seller who can no longer sign in.
+            # Removing a farmer already pulls their listings, so this should
+            # match nothing; it is here because the cost of being wrong is a
+            # customer buying from someone who cannot see or deliver the order.
+            base = base.filter(seller__is_active=True)
 
         section = self.request.query_params.get("section")
         if section:

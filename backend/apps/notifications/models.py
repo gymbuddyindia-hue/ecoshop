@@ -21,6 +21,9 @@ class NotificationKind(models.TextChoices):
     ORDER_PLACED = "order_placed", "New order"
     # The office approved an order, so its sellers may now see and deliver it.
     ORDER_RELEASED = "order_released", "Order approved for you"
+    # A controller has asked for a change only the Primary Controller can
+    # allow. Goes to the Primary Controllers and to nobody else.
+    APPROVAL_REQUESTED = "approval_requested", "A change needs your approval"
 
 
 class Notification(models.Model):

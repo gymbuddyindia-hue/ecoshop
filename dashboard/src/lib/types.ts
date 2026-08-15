@@ -140,7 +140,7 @@ export interface QuantityCheck {
 /** An in-app notification addressed to the signed-in user. */
 export interface AppNotification {
   id: number
-  kind: 'order_placed' | 'order_released'
+  kind: 'order_placed' | 'order_released' | 'approval_requested'
   title: string
   body: string
   /** The order it is about, when there is one to open. */

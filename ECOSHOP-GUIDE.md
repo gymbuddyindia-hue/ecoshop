@@ -127,10 +127,60 @@ Approving is what tells the farmer. Until you approve, they know nothing. The
 system records who approved each order and when, and refuses a second approval
 so the record of who vetted it cannot be rewritten.
 
-If an order is a mistake, a prank or otherwise not real, use **Void** instead
-and give a reason. Voiding keeps the record but takes it out of every money
-report. Orders are never deleted, because a gap in the numbering is something
-nobody can account for later.
+If an order is a mistake, a prank or otherwise not real, use **Not a real
+order** instead and give a reason. Writing it off keeps the record but takes it
+out of every money report. Orders are never deleted, because a gap in the
+numbering is something nobody can account for later.
+
+You can write an order off even after it has been delivered and the money
+confirmed. That is deliberate: sometimes an order is marked delivered when it
+was not, usually because of a phone call about the wrong order. See "Correcting
+a delivery" below.
+
+### Correcting a delivery that never happened
+
+On the **Orders** page, a seller's line that reads "Delivered" carries an **Undo
+delivery** link. Use it when the produce did not actually reach the customer.
+The delivery goes back to pending, so it shows on the seller's list again as
+work still to do. The produce count is left alone, because it is still set aside
+for that order.
+
+If the order should not stand at all, undo the delivery first and then write the
+order off. Doing it in that order puts the produce back on sale, because as far
+as the system is concerned it never left the farmer.
+
+If money had already been confirmed on an order you write off, Eco-Shop marks
+that money **Refunded**. That is a note for you, not an action: the office still
+has to hand the cash back itself. The ledger rows stay where they are, because
+the ledger is never edited; they simply stop counting in the reports and in the
+farmers' payout sheet.
+
+### What only the Primary Controller can allow
+
+A few changes cannot be taken back, so one person is answerable for them:
+
+- writing an order off,
+- undoing a delivery,
+- removing a farmer,
+- removing a delivery pincode,
+- changing a pincode's delivery charges,
+- adding, changing or removing a distance charge.
+
+A Secondary Controller can still press these buttons. Instead of happening, the
+change is sent to the Primary Controller, and the page says so. Nothing changes
+until it is allowed.
+
+The **Approvals** page is where those requests sit. The count beside it in the
+menu is how many are waiting.
+
+- The **Primary Controller** sees each request with the reason given, and can
+  **Allow** it (which carries it out straight away) or **Refuse** it (which
+  changes nothing).
+- Everyone else sees what they asked for and what became of it. A request you
+  made yourself can be withdrawn while it is still waiting.
+
+Decided requests stay on the list under "Already decided", so the office can
+always show who asked for a change and who allowed it.
 
 ### 2. Approve produce and set prices
 
@@ -184,7 +234,11 @@ your price and is not attributed to any farmer, so no farmer share is owed on it
 - **Pickup address**: where this farmer collects produce from. This decides the
   delivery charge on what they sell (Part 6). Set it for every farmer.
 - **Deactivate**: a farmer is never deleted, only deactivated, so their past
-  listings and orders survive.
+  listings and orders survive. Only the Primary Controller can allow this. When
+  it happens the farmer is signed out of their phone and all their produce is
+  taken off sale, so nobody can buy from someone who can no longer deliver.
+  Activating them again does not put the produce back: relist what is really
+  available, which is the honest answer after any gap.
 - **Reset password**: if they forget it.
 
 ### Manage customers
@@ -207,10 +261,17 @@ on this list. For each pincode you set:
 - **Where the pincode is** (latitude and longitude), used to price farmers'
   produce by distance. See Part 6.
 
+Adding a pincode, renaming it, correcting its location and pausing deliveries
+are immediate. Changing its charges, and removing the pincode altogether, need
+the Primary Controller.
+
 ### Set the distance charges
 
 **Distance charges** page. The table of what delivery costs over a given
 distance, for produce sold by farmers. See Part 6.
+
+Every change here changes what a customer pays, so all of them need the Primary
+Controller.
 
 ### Set the department UPI
 

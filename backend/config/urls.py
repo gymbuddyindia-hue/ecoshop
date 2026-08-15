@@ -43,6 +43,7 @@ urlpatterns = [
     path("api/catalogue/", include("apps.catalogue.urls")),
     path("api/listings/", include("apps.listings.urls")),
     path("api/orders/", include("apps.orders.urls")),
+    path("api/approvals/", include("apps.approvals.urls")),
     path("api/ledger/", include("apps.ledger.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
     # Public privacy policy (required for the Play Store listing). Same-origin,

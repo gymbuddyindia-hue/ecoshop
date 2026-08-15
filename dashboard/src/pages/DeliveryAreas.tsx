@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 import { Modal } from '../components/Modal'
 import type { ServiceableArea } from '../lib/types'
 import './table-page.css'
@@ -23,6 +25,7 @@ export function DeliveryAreas() {
   const [placeName, setPlaceName] = useState('')
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
+  const [sentForApproval, setSentForApproval] = useState('')
 
   const { data, isLoading } = useQuery({
     queryKey: ['serviceable-areas'],
@@ -56,10 +59,18 @@ export function DeliveryAreas() {
     onSuccess: refresh,
   })
 
+  /** Either the change happened, or it went to the Primary Controller. */
+  const settle = (result: unknown) => {
+    setSentForApproval(filedForApproval(result) ?? '')
+    refresh()
+  }
+
+  // Removing a pincode stops everyone there ordering, so it needs the Primary
+  // Controller. Pausing it does not, and stays on the Pause button above.
   const remove = useMutation({
     mutationFn: (a: ServiceableArea) =>
       api(`/api/orders/serviceable-areas/${a.id}/`, { method: 'DELETE' }),
-    onSuccess: refresh,
+    onSuccess: settle,
   })
 
   const areas = data ?? []
@@ -80,6 +91,10 @@ export function DeliveryAreas() {
           </p>
         </div>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
 
       <form
         className="card"
@@ -166,11 +181,17 @@ export function DeliveryAreas() {
                       confirm({
                         title: `Remove pincode ${a.pincode}?`,
                         body: (
-                          <p>
-                            It disappears from the delivery list along with its charges and its
-                            recorded location. If you only want to pause deliveries, stop them
-                            instead of removing.
-                          </p>
+                          <>
+                            <p>
+                              It disappears from the delivery list along with its charges and its
+                              recorded location. If you only want to pause deliveries, stop them
+                              instead of removing.
+                            </p>
+                            <p>
+                              Only the Primary Controller can remove a pincode. If you are not
+                              them, this is sent to them and nothing changes until they allow it.
+                            </p>
+                          </>
                         ),
                         confirmLabel: 'Remove pincode',
                         tone: 'danger',
@@ -194,7 +215,7 @@ export function DeliveryAreas() {
         <DeliveryTermsModal
           area={areas.find((a) => a.id === editing)!}
           onClose={() => setEditing(null)}
-          onDone={refresh}
+          onDone={settle}
         />
       )}
     </div>
@@ -208,7 +229,7 @@ function DeliveryTermsModal({
 }: {
   area: ServiceableArea
   onClose: () => void
-  onDone: () => void
+  onDone: (result: unknown) => void
 }) {
   const [minimum, setMinimum] = useState(String(area.minimum_order_value ?? '0'))
   const [charge, setCharge] = useState(String(area.delivery_charge ?? '0'))
@@ -228,8 +249,8 @@ function DeliveryTermsModal({
           longitude: lng.trim() === '' ? null : lng.trim(),
         },
       }),
-    onSuccess: () => {
-      onDone()
+    onSuccess: (result) => {
+      onDone(result)
       onClose()
     },
   })
@@ -312,6 +333,11 @@ function DeliveryTermsModal({
         {lat.trim() && lng.trim()
           ? 'Located. Produce from a farmer whose own pincode is also located will be charged by the distance between them.'
           : 'Not located yet. Deliveries here are charged the flat terms above, whoever is selling.'}
+      </p>
+
+      <p className="muted">
+        Only the Primary Controller can change what delivery costs. If you are not them, this is
+        sent to them and the charges stay as they are until they allow it.
       </p>
 
       {errorMsg && <div className="login-error">{errorMsg}</div>}

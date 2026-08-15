@@ -62,6 +62,24 @@
   margin-top: 0.35rem;
 }
 
+/* Undo delivery: deliberately quiet. It sits beside a status the office reads
+   at a glance, and it must not compete with the row's real actions. */
+.btn-link-danger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-danger, #b3261e);
+  font: inherit;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.btn-link-danger:hover,
+.btn-link-danger:focus-visible {
+  text-decoration: none;
+  opacity: 0.8;
+}
+
 .head-chips {
   display: flex;
   flex-direction: column;

@@ -247,3 +247,18 @@ class VoidOrderSerializer(serializers.Serializer):
         if not cleaned:
             raise serializers.ValidationError("Please give a reason for voiding this order.")
         return cleaned
+
+
+class UndoDeliverySerializer(serializers.Serializer):
+    """Taking a delivery back to pending. The reason is required: a farmer's
+    payout changes, so the department has to be able to say why."""
+
+    reason = serializers.CharField(max_length=255)
+
+    def validate_reason(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Please say why this delivery is being undone."
+            )
+        return cleaned

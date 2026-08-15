@@ -1,0 +1,13 @@
+/* The sentence the Primary Controller actually reads before deciding, so it
+   gets the weight of body text rather than the grey of a caption. */
+.approval-summary {
+  margin: 0.25rem 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.approval-error {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--color-danger, #b3261e);
+}

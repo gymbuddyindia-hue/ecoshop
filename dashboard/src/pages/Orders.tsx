@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList } from '../lib/api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 import { Modal } from '../components/Modal'
 import type { ControllerOrder, OrderFulfilment } from '../lib/types'
 import './orders.css'
@@ -107,13 +109,21 @@ function needsConfirmation(order: ControllerOrder): boolean {
 /**
  * Whether writing this order off is still possible.
  *
- * Once its money is in the ledger it is not: the ledger is append-only, so the
- * way back from a booked sale is a refund the department records, not a quiet
- * edit here. Confirmed payment is the visible sign of that.
+ * Any order that is not already written off. That includes one already
+ * delivered and paid: a delivery is sometimes recorded that never happened, and
+ * the office has to be able to correct it. The ledger rows stay where they are,
+ * because the ledger is append-only, and simply stop counting.
+ *
+ * Only the Primary Controller can complete it. Another controller pressing the
+ * button sends it to them.
  */
 function canBeVoided(order: ControllerOrder): boolean {
-  if (order.is_void) return false
-  return order.payment_status !== 'captured' && order.payment_status !== 'reconciled'
+  return !order.is_void
+}
+
+/** Money already banked against an order, so writing it off means paying it back. */
+function moneyIsIn(order: ControllerOrder): boolean {
+  return ['captured', 'reconciled', 'awaiting_deposit'].includes(order.payment_status)
 }
 
 function isSettled(order: ControllerOrder): boolean {
@@ -124,6 +134,11 @@ export function Orders() {
   const qc = useQueryClient()
   const [filter, setFilter] = useState<Filter>('all')
   const [confirming, setConfirming] = useState<ControllerOrder | null>(null)
+  const [sentForApproval, setSentForApproval] = useState('')
+  const [undoing, setUndoing] = useState<{
+    order: ControllerOrder
+    fulfilment: OrderFulfilment
+  } | null>(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['orders'],
@@ -135,6 +150,14 @@ export function Orders() {
     // Confirming payment writes ledger rows, so the money pages are now stale.
     qc.invalidateQueries({ queryKey: ['ledger'] })
     qc.invalidateQueries({ queryKey: ['payouts'] })
+  }
+
+  /** After a guarded action: either it happened, or it went to the Primary
+   *  Controller and the page has to say so. */
+  const settle = (result: unknown) => {
+    const filed = filedForApproval(result)
+    setSentForApproval(filed ?? '')
+    refresh()
   }
 
   const confirm = useConfirm()
@@ -192,6 +215,10 @@ export function Orders() {
           )}
         </div>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
 
       <div className="filter-row">
         {FILTERS.map((f) => (
@@ -268,6 +295,15 @@ export function Orders() {
                         {deliveryLabel(f.delivery_status)}
                       </span>
                       <span className="muted small">{f.seller_name}</span>
+                      {f.delivery_status === 'delivered' && !o.is_void && (
+                        <button
+                          className="btn-link-danger"
+                          onClick={() => setUndoing({ order: o, fulfilment: f })}
+                          title="This was marked delivered but was not actually delivered"
+                        >
+                          Undo delivery
+                        </button>
+                      )}
                     </div>
                   ))}
                   {o.approved_by_name && (
@@ -364,7 +400,15 @@ export function Orders() {
         />
       )}
       {voiding && (
-        <VoidOrderModal order={voiding} onClose={() => setVoiding(null)} onDone={refresh} />
+        <VoidOrderModal order={voiding} onClose={() => setVoiding(null)} onDone={settle} />
+      )}
+      {undoing && (
+        <UndoDeliveryModal
+          order={undoing.order}
+          fulfilment={undoing.fulfilment}
+          onClose={() => setUndoing(null)}
+          onDone={settle}
+        />
       )}
     </div>
   )
@@ -447,9 +491,11 @@ function ConfirmPaymentModal({
 /**
  * Writing an order off, behind a deliberate warning.
  *
- * This is the button for a prank, a duplicate, or a scam. It keeps such orders
- * out of the ledger and the payout sheet, which is exactly why it must not be
- * easy to press by accident on a real customer's produce.
+ * This is the button for a prank, a duplicate, a scam, or a delivery that was
+ * recorded but never happened. It keeps such orders out of the ledger and the
+ * payout sheet, which is exactly why it must not be easy to press by accident
+ * on a real customer's produce, and why only the Primary Controller can finish
+ * it.
  */
 function VoidOrderModal({
   order,
@@ -458,7 +504,7 @@ function VoidOrderModal({
 }: {
   order: ControllerOrder
   onClose: () => void
-  onDone: () => void
+  onDone: (result: unknown) => void
 }) {
   const [reason, setReason] = useState('')
 
@@ -468,8 +514,8 @@ function VoidOrderModal({
         method: 'POST',
         body: { reason: reason.trim() },
       }),
-    onSuccess: () => {
-      onDone()
+    onSuccess: (result) => {
+      onDone(result)
       onClose()
     },
   })
@@ -478,18 +524,31 @@ function VoidOrderModal({
   return (
     <Modal title={`Is order #${order.id} not a real purchase?`} onClose={onClose}>
       <p className="void-warning">
-        Only do this for an order that should never have been placed: a prank, a duplicate, or
-        someone who has no intention of paying.
+        Only do this for an order that should never have been placed: a prank, a duplicate,
+        someone who has no intention of paying, or a delivery that was recorded but never
+        happened.
       </p>
 
       <p className="muted">
         {order.customer_name || 'This customer'} ordered ₹{order.total}
         {order.customer_phone ? ` on ${order.customer_phone}` : ''}. Writing it off cancels the
-        delivery, puts the produce back on sale, and keeps the order out of the reports and the
-        farmers' payout sheet. The order itself is kept on record with your name against it.
+        delivery, puts undelivered produce back on sale, and keeps the order out of the reports
+        and the farmers' payout sheet. The order itself is kept on record with your name against
+        it.
       </p>
 
-      <p className="muted">This cannot be undone.</p>
+      {moneyIsIn(order) && (
+        <p className="void-warning">
+          ₹{order.total} has already been recorded as paid on this order. Writing it off marks
+          that money as refunded, which means the department owes it back to the customer. Hand it
+          over separately. Nothing here moves money on its own.
+        </p>
+      )}
+
+      <p className="muted">
+        Only the Primary Controller can write an order off. If you are not them, this is sent to
+        them and nothing changes until they allow it.
+      </p>
 
       <label className="field">
         <span>Why is this not a real order?</span>
@@ -514,6 +573,85 @@ function VoidOrderModal({
           disabled={mutation.isPending || reason.trim().length === 0}
         >
           Yes, write it off
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Taking back a delivery that was marked done but never happened.
+ *
+ * Usually a communication gap: someone ticked the wrong row, or a phone call
+ * about one order was recorded against another. The delivery goes back to
+ * pending, so it is on the seller's list again as work still to do.
+ */
+function UndoDeliveryModal({
+  order,
+  fulfilment,
+  onClose,
+  onDone,
+}: {
+  order: ControllerOrder
+  fulfilment: OrderFulfilment
+  onClose: () => void
+  onDone: (result: unknown) => void
+}) {
+  const [reason, setReason] = useState('')
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api(`/api/orders/fulfilments/${fulfilment.id}/undo-delivery/`, {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      }),
+    onSuccess: (result) => {
+      onDone(result)
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  return (
+    <Modal title={`Undo the delivery on order #${order.id}?`} onClose={onClose}>
+      <p className="muted">
+        {fulfilment.seller_name}'s part of this order is marked delivered. Undoing that puts it
+        back to pending, so it shows on their list again as still to deliver.
+      </p>
+
+      <p className="muted">
+        Use this when it was never actually delivered. The produce count is left alone: it is
+        still set aside for this order.
+      </p>
+
+      <p className="muted">
+        Only the Primary Controller can undo a delivery. If you are not them, this is sent to them
+        and nothing changes until they allow it.
+      </p>
+
+      <label className="field">
+        <span>Why is this being undone?</span>
+        <input
+          className="input"
+          placeholder="e.g. Marked delivered by mistake, customer did not receive it"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          autoFocus
+        />
+      </label>
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Leave it as delivered
+        </button>
+        <button
+          className="btn btn-danger"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || reason.trim().length === 0}
+        >
+          Undo the delivery
         </button>
       </div>
     </Modal>

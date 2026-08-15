@@ -47,7 +47,10 @@ export function NotificationBell({
   function openNotification(n: AppNotification) {
     if (!n.is_read) markRead.mutate(n.id)
     setOpen(false)
-    if (n.order !== null) onOpenOrder(orderHref)
+    // An approval request is not about one order (most are about a pincode, a
+    // farmer or a charge), so it opens the queue where they all read alike.
+    if (n.kind === 'approval_requested') onOpenOrder('/approvals')
+    else if (n.order !== null) onOpenOrder(orderHref)
   }
 
   return (

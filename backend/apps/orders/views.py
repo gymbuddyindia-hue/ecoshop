@@ -22,6 +22,12 @@ from apps.accounts.permissions import (
     IsController,
     IsControllerOrReadOnly,
 )
+from apps.approvals.gate import (
+    ApprovalAction,
+    GuardedAction,
+    needs_primary_approval,
+    record_done,
+)
 from apps.ledger.services import record_payment_confirmed
 
 from .models import (
@@ -43,13 +49,88 @@ from .serializers import (
     OrderSerializer,
     SellerFulfilmentSerializer,
     ServiceableAreaSerializer,
+    UndoDeliverySerializer,
     VoidOrderSerializer,
 )
-from .services import create_order, release_order_to_sellers, void_order
+from .services import (
+    create_order,
+    release_order_to_sellers,
+    void_order,
+)
+# Aliased: the viewset has an action of the same name, and the two reading alike
+# in one file is a trap for whoever edits it next.
+from .services import undo_delivery as undo_delivery_service
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
 CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve", "void"}
+
+# The two fields on a pincode that decide what a customer pays.
+AREA_CHARGE_FIELDS = ("minimum_order_value", "delivery_charge")
+# Everything the delivery-terms form saves, kept together on a pending request.
+AREA_PAYLOAD_FIELDS = AREA_CHARGE_FIELDS + ("latitude", "longitude")
+
+
+def _area_payload(validated: dict) -> dict:
+    """The pincode's delivery terms as plain JSON, for a pending request."""
+    return {
+        name: None if validated[name] is None else str(validated[name])
+        for name in AREA_PAYLOAD_FIELDS
+        if name in validated
+    }
+# Everything that defines one distance charge, stored on a pending request so it
+# can be applied unchanged whenever the Primary Controller gets to it.
+BAND_PAYLOAD_FIELDS = (
+    "from_km",
+    "to_km",
+    "minimum_order_value",
+    "delivery_charge",
+    "is_active",
+)
+
+
+def _band_payload(validated: dict) -> dict:
+    """The band's fields as plain JSON, ready to sit in a pending request."""
+    payload: dict = {}
+    for name in BAND_PAYLOAD_FIELDS:
+        if name not in validated:
+            continue
+        value = validated[name]
+        payload[name] = value if isinstance(value, bool) or value is None else str(value)
+    return payload
+
+
+def _band_range(payload: dict) -> str:
+    upper = payload.get("to_km")
+    return f"{payload.get('from_km', '?')} to {upper} km" if upper else (
+        f"{payload.get('from_km', '?')} km and above"
+    )
+
+
+def _describe_band(payload: dict) -> str:
+    return (
+        f"{_band_range(payload)}, free over Rs "
+        f"{payload.get('minimum_order_value', '0')}, otherwise Rs "
+        f"{payload.get('delivery_charge', '0')}"
+    )
+
+
+def _area_charge_changes(area, validated: dict) -> dict:
+    """The charge fields this edit actually changes, if any."""
+    return {
+        name: validated[name]
+        for name in AREA_CHARGE_FIELDS
+        if name in validated and validated[name] != getattr(area, name)
+    }
+
+
+def _describe_area_charges(changes: dict) -> str:
+    parts = []
+    if "minimum_order_value" in changes:
+        parts.append(f"free over Rs {changes['minimum_order_value']}")
+    if "delivery_charge" in changes:
+        parts.append(f"otherwise Rs {changes['delivery_charge']}")
+    return ", ".join(parts)
 
 
 class DeliveryDistanceBandViewSet(viewsets.ModelViewSet):
@@ -57,20 +138,127 @@ class DeliveryDistanceBandViewSet(viewsets.ModelViewSet):
 
     Readable by any signed-in user so the app can show what a delivery will
     cost before checkout; only controllers may change the prices.
+
+    What a delivery costs is the department's money and the customer's, so every
+    change here needs the Primary Controller. Another controller's edit is filed
+    as a request and nothing moves until it is allowed.
     """
 
     queryset = DeliveryDistanceBand.objects.all()
     serializer_class = DeliveryDistanceBandSerializer
     permission_classes = [IsControllerOrReadOnly]
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = _band_payload(serializer.validated_data)
+        guarded = GuardedAction(
+            action=ApprovalAction.BAND_CREATE,
+            summary=f"Add a distance charge: {_describe_band(payload)}.",
+            target_label=_band_range(payload),
+            payload=payload,
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+        self.perform_create(serializer)
+        record_done(request, guarded)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        band = self.get_object()
+        serializer = self.get_serializer(band, data=request.data, partial=kwargs.get("partial", False))
+        serializer.is_valid(raise_exception=True)
+        payload = _band_payload(serializer.validated_data)
+        guarded = GuardedAction(
+            action=ApprovalAction.BAND_UPDATE,
+            target_id=band.pk,
+            target_label=str(band),
+            summary=f"Change the distance charge {band} to {_describe_band(payload)}.",
+            payload=payload,
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+        self.perform_update(serializer)
+        record_done(request, guarded)
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        band = self.get_object()
+        guarded = GuardedAction(
+            action=ApprovalAction.BAND_DELETE,
+            target_id=band.pk,
+            target_label=str(band),
+            summary=(
+                f"Remove the distance charge {band}. Orders over that distance "
+                "fall back to the pincode's own terms."
+            ),
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+        self.perform_destroy(band)
+        record_done(request, guarded)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class ServiceableAreaViewSet(viewsets.ModelViewSet):
     """Delivery pincodes. Any authenticated user may read the list (the app checks
-    it); only controllers add, edit, or remove areas."""
+    it); only controllers add, edit, or remove areas.
+
+    Two things here need the Primary Controller: removing a pincode, which stops
+    everyone there from ordering, and changing what delivery costs to it. Adding
+    a pincode, renaming it, correcting its coordinates and pausing it stay
+    immediate, because none of those takes money or service away from anyone
+    without it being obvious.
+    """
 
     queryset = ServiceableArea.objects.all()
     serializer_class = ServiceableAreaSerializer
     permission_classes = [IsControllerOrReadOnly]
+
+    def update(self, request, *args, **kwargs):
+        area = self.get_object()
+        serializer = self.get_serializer(area, data=request.data, partial=kwargs.get("partial", False))
+        serializer.is_valid(raise_exception=True)
+
+        changes = _area_charge_changes(area, serializer.validated_data)
+        if not changes:
+            return super().update(request, *args, **kwargs)
+
+        guarded = GuardedAction(
+            action=ApprovalAction.AREA_CHARGES,
+            target_id=area.pk,
+            target_label=str(area),
+            summary=(
+                f"Change delivery charges for pincode {area.pincode}: "
+                f"{_describe_area_charges(changes)}."
+            ),
+            # The whole edit, not only the charges: the dashboard saves a
+            # pincode's terms and its coordinates in one form, and applying half
+            # of it later would quietly drop the rest.
+            payload=_area_payload(serializer.validated_data),
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+        self.perform_update(serializer)
+        record_done(request, guarded)
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        area = self.get_object()
+        guarded = GuardedAction(
+            action=ApprovalAction.AREA_DELETE,
+            target_id=area.pk,
+            target_label=str(area),
+            summary=(
+                f"Remove pincode {area.pincode}. Customers there can no longer "
+                "place an order."
+            ),
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+        self.perform_destroy(area)
+        record_done(request, guarded)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class DepartmentUpiView(APIView):
@@ -233,12 +421,38 @@ class OrderViewSet(
 
         The order is kept and marked, never deleted, so the department can show
         what was cancelled and by whom. Undelivered stock goes back on sale, and
-        the order leaves every money report.
+        the order leaves every money report. It works on a delivered and paid
+        order too, which is the point: a delivery recorded that never happened
+        has to be correctable.
+
+        Because it takes a sale out of the department's books, only the Primary
+        Controller can do it. Another controller's click becomes a request they
+        have to allow.
         """
         order = self.get_object()
         serializer = VoidOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        void_order(order, voided_by=request.user, reason=serializer.validated_data["reason"])
+        reason = serializer.validated_data["reason"]
+
+        guarded = GuardedAction(
+            action=ApprovalAction.ORDER_VOID,
+            target_id=order.pk,
+            target_label=f"Order #{order.pk}",
+            summary=f"Write off order #{order.pk} (Rs {order.total}).",
+            reason=reason,
+        )
+        if order.is_void:
+            # Nothing to ask for, and the message is more use than a filed
+            # request nobody can act on.
+            return Response(
+                {"detail": "This order has already been voided."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+
+        void_order(order, voided_by=request.user, reason=reason)
+        record_done(request, guarded)
         # Re-read: the fulfilments were cancelled through a queryset, so the copy
         # loaded above still holds their old statuses.
         fresh = self.get_queryset().get(pk=order.pk)
@@ -301,7 +515,8 @@ class FulfilmentViewSet(
 ):
     serializer_class = SellerFulfilmentSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ["get", "patch", "head", "options"]
+    # POST is only for the undo-delivery action; there is no create route here.
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
         user = self.request.user
@@ -328,4 +543,71 @@ class FulfilmentViewSet(
                     {"detail": f"Farmers may only update: {sorted(FARMER_UPDATABLE_FIELDS)}."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+
+        # Delivered is a one-way door on this endpoint. Taking it back is a
+        # correction to the department's record of what happened, so it goes
+        # through undo-delivery, where the Primary Controller decides. Without
+        # this, the ordinary status dropdown would be a way around that.
+        fulfilment = self.get_object()
+        moving_away = request.data.get("delivery_status") not in (
+            None,
+            DeliveryStatus.DELIVERED,
+        )
+        if fulfilment.delivery_status == DeliveryStatus.DELIVERED and moving_away:
+            return Response(
+                {
+                    "detail": (
+                        "This is already marked delivered. To take that back, use "
+                        "Undo delivery. The Primary Controller has to allow it."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         return super().update(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], url_path="undo-delivery")
+    def undo_delivery(self, request, pk=None):
+        """Put a delivery back to pending because it never actually happened.
+
+        Controllers only, and only the Primary Controller can complete it: a
+        delivery that is undone changes what a farmer is owed, so one person is
+        answerable for it.
+        """
+        if not request.user.is_controller:
+            return Response(
+                {
+                    "detail": (
+                        "Only the office can undo a delivery. Please tell them "
+                        "what happened."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        fulfilment = self.get_object()
+        serializer = UndoDeliverySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reason = serializer.validated_data["reason"]
+
+        seller = fulfilment.seller
+        guarded = GuardedAction(
+            action=ApprovalAction.ORDER_UNDO_DELIVERY,
+            target_id=fulfilment.pk,
+            target_label=f"Order #{fulfilment.order_id}, {seller.name or seller.phone}",
+            summary=(
+                f"Undo the delivery on order #{fulfilment.order_id} by "
+                f"{seller.name or seller.phone}. It goes back to pending."
+            ),
+            reason=reason,
+        )
+        if fulfilment.delivery_status != DeliveryStatus.DELIVERED:
+            return Response(
+                {"detail": "This delivery is not marked delivered."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+
+        undo_delivery_service(fulfilment, undone_by=request.user, reason=reason)
+        record_done(request, guarded)
+        return Response(SellerFulfilmentSerializer(fulfilment).data)

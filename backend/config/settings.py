@@ -67,6 +67,7 @@ THIRD_PARTY_APPS = [
 
 LOCAL_APPS = [
     "apps.accounts",
+    "apps.approvals",
     "apps.catalogue",
     "apps.filestore",
     "apps.listings",

@@ -36,6 +36,17 @@ from .models import (
 
 _MONEY = Decimal("0.01")
 
+# Payment states that mean the department is holding the customer's money. If
+# such an order is written off, that money has to go back, so the order is
+# marked refunded rather than left reading as paid.
+MONEY_TAKEN_STATUSES = frozenset(
+    {
+        PaymentStatus.CAPTURED,
+        PaymentStatus.AWAITING_DEPOSIT,
+        PaymentStatus.RECONCILED,
+    }
+)
+
 
 def _money(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_MONEY, rounding=ROUND_HALF_UP)
@@ -279,17 +290,18 @@ def void_order(order: Order, *, voided_by, reason: str) -> Order:
     money, and silently adding it back would leave them selling stock they no
     longer have.
 
-    An order whose money is already in the ledger cannot be voided. The ledger
-    is append-only by design, so once a sale is booked the way back is a refund
-    the department records, not a quiet edit here.
+    An order whose money is already confirmed can still be written off, because
+    a delivery is sometimes recorded that never happened and the department has
+    to be able to correct it. The ledger rows are not touched: it is append-only
+    and tamper-evident by design. They stop counting instead, since every report
+    and the payout sheet skip voided orders, and the payment is marked refunded,
+    which is what the office then owes the customer in cash.
+
+    This is not a routine step. It is guarded so that only the Primary
+    Controller can allow it (see apps.approvals).
     """
     if order.is_void:
         raise ValidationError("This order has already been voided.")
-    if order.ledger_entries.exists():
-        raise ValidationError(
-            "This order's money is already recorded in the ledger and cannot be "
-            "voided. Handle it as a refund instead."
-        )
 
     reason = (reason or "").strip()
     if not reason:
@@ -315,5 +327,45 @@ def void_order(order: Order, *, voided_by, reason: str) -> Order:
     order.void_reason = reason
     order.voided_at = timezone.now()
     order.voided_by = voided_by
-    order.save(update_fields=["is_void", "void_reason", "voided_at", "voided_by"])
+
+    fields = ["is_void", "void_reason", "voided_at", "voided_by"]
+    if order.payment_status in MONEY_TAKEN_STATUSES:
+        # Money that reached the department on an order that turned out not to
+        # be a sale is money owed back. Saying so on the order is how the office
+        # knows to hand it over; nothing here moves it on its own.
+        order.payment_status = PaymentStatus.REFUNDED
+        fields.append("payment_status")
+
+    order.save(update_fields=fields)
     return order
+
+
+@transaction.atomic
+def undo_delivery(fulfilment: Fulfilment, *, undone_by, reason: str) -> Fulfilment:
+    """Put a delivery back to pending because it never actually happened.
+
+    Marked delivered by mistake, or marked delivered on a phone call that turned
+    out to be about a different order. The fulfilment goes back to pending, so
+    it is on the seller's list again as work still to do.
+
+    Stock is deliberately left alone. It came off when the order was placed and
+    is still spoken for by this order, which is once again live; adding it back
+    would put the same produce on sale twice.
+
+    Undoing a delivery is guarded so that only the Primary Controller can allow
+    it (see apps.approvals).
+    """
+    if fulfilment.delivery_status != DeliveryStatus.DELIVERED:
+        raise ValidationError("This delivery is not marked delivered.")
+    if fulfilment.order.is_void:
+        raise ValidationError(
+            "This order has been written off. Its deliveries cannot be changed."
+        )
+
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Please say why this delivery is being undone.")
+
+    fulfilment.delivery_status = DeliveryStatus.PENDING
+    fulfilment.save(update_fields=["delivery_status"])
+    return fulfilment
