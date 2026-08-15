@@ -4,10 +4,16 @@
 # Run this monthly, and always before any big change. See HANDOVER.md section 9.
 #
 #   .\backup-database.ps1
-#       Prompts for the connection string and writes the backup to this folder.
+#       Prompts for the connection string and writes the backup to
+#       %USERPROFILE%\EcoShopBackups.
 #
 #   .\backup-database.ps1 -OutputFolder D:\EcoShopBackups
-#       Writes it somewhere else (a cloud-synced folder is a good choice).
+#       Writes it somewhere else. A cloud-synced folder is the best choice,
+#       because it gets the copy off this machine automatically.
+#
+# Backups deliberately do NOT go next to this script. A dump sitting inside
+# the project folder is one careless 'git add' away from being committed, and
+# it holds every phone number, address and order in the shop.
 #
 #   .\backup-database.ps1 -Check
 #       Only checks that the backup tool is installed. Changes nothing.
@@ -122,7 +128,7 @@ if (-not (Test-Path $urlFile)) {
     }
 }
 
-if (-not $OutputFolder) { $OutputFolder = $scriptDir }
+if (-not $OutputFolder) { $OutputFolder = Join-Path $env:USERPROFILE 'EcoShopBackups' }
 if (-not (Test-Path $OutputFolder)) { New-Item -ItemType Directory -Path $OutputFolder | Out-Null }
 $stamp  = Get-Date -Format 'yyyy-MM-dd'
 $target = Join-Path $OutputFolder "ecoshop-backup-$stamp.sql"
