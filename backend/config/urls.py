@@ -22,12 +22,18 @@ from apps.accounts.views import (
 from apps.filestore.assetlinks import assetlinks
 from apps.filestore.views import serve_stored_file
 
+from .health import healthz
+
 router = DefaultRouter()
 router.register("controllers", ControllerViewSet, basename="controller")
 router.register("farmers", FarmerViewSet, basename="farmer")
 router.register("customers", CustomerViewSet, basename="customer")
 
 urlpatterns = [
+    # Public, unauthenticated, and touches the database on purpose: an uptime
+    # monitor pointed at the home page would stay green through a database
+    # outage, because the dashboard is a static bundle.
+    path("healthz/", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     # Mobile number + password login for everyone (§2, revised: no OTP).
     path("api/auth/token/", ThrottledTokenObtainPairView.as_view(), name="token_obtain_pair"),

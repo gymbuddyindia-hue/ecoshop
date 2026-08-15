@@ -121,3 +121,41 @@ class ServeStoredFileTests(TestCase):
 
     def test_a_missing_file_is_a_404(self):
         self.assertEqual(self.client.get("/files/nope.png").status_code, 404)
+
+
+class HealthCheckTests(TestCase):
+    """The endpoint an uptime monitor watches.
+
+    It must go red when the database is unreachable. A check that only proves
+    the web server is answering would stay green through an outage that stops
+    anyone signing in, which is worse than having no monitor at all.
+    """
+
+    def test_it_is_public(self):
+        """The monitor cannot log in, so this must work with no credentials."""
+        self.assertEqual(self.client.get("/healthz/").status_code, 200)
+
+    def test_a_healthy_database_reports_ok(self):
+        resp = self.client.get("/healthz/")
+        self.assertEqual(resp.json(), {"status": "ok"})
+
+    def test_it_is_never_cached(self):
+        """A cached 200 would keep the light green after the lights went out."""
+        self.assertIn("no-cache", self.client.get("/healthz/")["Cache-Control"])
+
+    def test_an_unreachable_database_reports_down(self):
+        from unittest.mock import patch
+
+        with patch("config.health.connection.cursor", side_effect=Exception("boom")):
+            resp = self.client.get("/healthz/")
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json(), {"status": "down"})
+
+    def test_it_gives_nothing_away_when_it_fails(self):
+        """An outage should not become a way to learn about the internals."""
+        from unittest.mock import patch
+
+        with patch("config.health.connection.cursor", side_effect=Exception("secret-detail")):
+            body = self.client.get("/healthz/").content.decode()
+        self.assertNotIn("secret-detail", body)
+        self.assertNotIn("Traceback", body)

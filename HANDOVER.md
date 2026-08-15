@@ -256,6 +256,7 @@ estore-database.ps1`. It refuses to write over a database whose name does not lo
     pwsh -File restore-database.ps1 -BackupFile ecoshop-backup-YYYY-MM-DD.sql
     ```
     After a real disaster, point `DATABASE_URL` in Render at the restored database and redeploy. To overwrite the live database in place instead, add `-Live` and type the database name when asked.
+  - **The operator's backup guide** (how often, where copies live, and recovering on the day) is [docs/backup-guide.md](docs/backup-guide.md), also supplied as **Eco-Shop Backup Guide.docx**.
   - **Rehearse the restore, once, before you need it.** A backup nobody has restored is a rumour rather than a plan. The full A to Z is in [docs/restore-rehearsal.md](docs/restore-rehearsal.md): where to find the connection strings, how to make the scratch database on Neon, and what to check afterwards. Write down how long it took, because on the bad day that is how long you are down for.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
 - **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
