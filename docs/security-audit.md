@@ -85,10 +85,16 @@ right now would wake anyone up. It would not. Failed logins are logged well, but
 no alerting exists. Sentry, or any log alert on a spike of failed logins, is a
 signup-and-configure job.
 
-**The backup has never been restored.** A backup nobody has restored is a rumour
-rather than a plan. `scripts/backup-database.ps1` exists and is documented, but
-the restore path has never been exercised. Rehearse it once against a scratch
-Neon database and write down how long it took.
+**~~The backup has never been restored.~~ Closed, 15 August 2026.** Rehearsed
+against a scratch Neon database (`ecoshop-rehearsal`) and verified by row count.
+`scripts/restore-database.ps1` now exists, refuses to write over a database that
+does not look like a scratch copy, and has a read-only `-Verify` mode for
+checking the result. The procedure is
+[docs/restore-rehearsal.md](restore-rehearsal.md).
+
+Repeat it after any big change, and keep recording how long it takes: that
+number is the recovery time, and it is the only part of a backup plan that
+cannot be guessed.
 
 **One account, one password, no recovery by the user.** Controllers reset
 farmer passwords by hand. That is a reasonable fit for a village deployment, but

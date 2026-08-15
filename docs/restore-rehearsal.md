@@ -20,7 +20,7 @@ dangerous mistake here:
 
 | | Which database | Used for |
 |---|---|---|
-| **A. The live one** | `ecoshop` | Reading the backup out of |
+| **A. The live one** | `neondb` | Reading the backup out of |
 | **B. The scratch one** | `ecoshop-rehearsal` | Writing the backup into |
 
 String B does not exist yet. You create it in Step 2.
@@ -68,14 +68,14 @@ You have two places to get it. They give the same value.
 1. Sign in at **console.neon.tech**.
 2. Open the **ecoshop** project.
 3. On the **Dashboard**, find the **Connection string** panel.
-4. Set **Database** to `ecoshop` and choose the **direct** (unpooled) string, not
-   the pooled one.
+4. Set **Database** to `neondb` (that is the live one, despite the name) and
+   choose the **direct** (unpooled) string, not the pooled one.
 5. Copy it.
 
 It looks like:
 
 ```
-postgresql://USER:PASSWORD@ep-something-123456.ap-southeast-1.aws.neon.tech/ecoshop?sslmode=require
+postgresql://neondb_owner:PASSWORD@ep-something-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
 ```
 
 > That string contains the database password. Anyone who has it can read every
@@ -101,7 +101,7 @@ Now get its connection string:
 
 1. Go back to the project **Dashboard**.
 2. In the **Connection string** panel, change the **Database** dropdown from
-   `ecoshop` to **`ecoshop-rehearsal`**.
+   `neondb` to **`ecoshop-rehearsal`**.
 3. Copy that string. This is **B**.
 
 > **Do not use a Neon branch for this.** A branch keeps the same database name
@@ -109,7 +109,7 @@ Now get its connection string:
 > live, and it will be refused. Create a separate database as above.
 
 Check you have two different strings. They should differ at the end, after the
-last `/`: one ends `/ecoshop`, the other `/ecoshop-rehearsal`.
+last `/`: one ends `/neondb`, the other `/ecoshop-rehearsal`.
 
 ---
 
@@ -226,7 +226,11 @@ Render at it.
 
 1. Restore into a fresh database as above.
 2. In Render, open the **ecoshop** service, **Environment**, and change
-   `DATABASE_URL` to the new database's connection string.
+   `DATABASE_URL` to the new database's connection string. **Select the whole
+   old value and replace it**, then check the new one still contains `@ep-` in
+   the middle. Losing those few characters to a stray selection produces a
+   string that looks almost right and fails the deploy with an error that does
+   not mention the URL at all.
 3. Save. Render redeploys automatically. The site comes back on the restored
    data.
 
@@ -239,7 +243,7 @@ go back to it if the backup turns out to be older than you thought.
 pwsh -File restore-database.ps1 -BackupFile ecoshop-backup-YYYY-MM-DD.sql -Live
 ```
 
-It will make you type `overwrite ecoshop` in full first. That friction is
+It will make you type `overwrite neondb` in full first. That friction is
 deliberate. Everything currently in that database is replaced.
 
 **Before doing anything destructive on the bad day, take a backup of the broken

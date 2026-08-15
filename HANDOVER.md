@@ -249,7 +249,8 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
   - If it says the backup **FAILED**, do not treat the file as a backup. Fix the problem and run it again.
   - **Keep at least one copy off this computer** (cloud drive or external disk). A backup sitting only on the machine that dies is not a backup.
   - **The backup tool:** the script needs `pg_dump`, which is included with pgAdmin 4. It is already installed on the office computer used for setup. On a new computer, install it with `winget install --id PostgreSQL.pgAdmin`, then run `.\backup-database.ps1 -Check` to confirm the tool is found.
-  - **To restore**, use `scriptsestore-database.ps1`. It refuses to write over a database whose name does not look like a scratch copy, so it cannot be pointed at the live one by accident.
+  - **To restore**, use `scripts
+estore-database.ps1`. It refuses to write over a database whose name does not look like a scratch copy, so it cannot be pointed at the live one by accident.
     ```
     cd scripts
     pwsh -File restore-database.ps1 -BackupFile ecoshop-backup-YYYY-MM-DD.sql
@@ -301,7 +302,7 @@ Farmers use the app to list produce, add photos, see orders assigned to them, sh
 
 - There is no app store listing on either platform, by choice. Everyone installs from the web address (Section 8), which works on iPhone and Android alike.
 - **Nothing alerts anyone if the site is attacked.** Failed logins are recorded and an account locks after five failures, but no one is watching. See [docs/security-audit.md](docs/security-audit.md).
-- **The database backup has never been restored as a test.** A backup nobody has restored is a rumour rather than a plan. Rehearse it once (Section 9).
+- **The database backup has been restored as a test** (15 August 2026), so the recovery path is known to work. Repeat the rehearsal after any big change: [docs/restore-rehearsal.md](docs/restore-rehearsal.md).
 - Online card or UPI prepayment needs the developer step in Section 10; cash and UPI at delivery work now.
 - Initial setup, the app build, and Razorpay need a technical person; everything else is done from the dashboard.
 
