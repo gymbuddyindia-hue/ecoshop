@@ -249,11 +249,13 @@ This produces `android/app/build/outputs/bundle/release/app-release.aab`. Before
   - If it says the backup **FAILED**, do not treat the file as a backup. Fix the problem and run it again.
   - **Keep at least one copy off this computer** (cloud drive or external disk). A backup sitting only on the machine that dies is not a backup.
   - **The backup tool:** the script needs `pg_dump`, which is included with pgAdmin 4. It is already installed on the office computer used for setup. On a new computer, install it with `winget install --id PostgreSQL.pgAdmin`, then run `.\backup-database.ps1 -Check` to confirm the tool is found.
-  - **To restore** into a fresh, empty Neon database:
+  - **To restore**, use `scriptsestore-database.ps1`. It refuses to write over a database whose name does not look like a scratch copy, so it cannot be pointed at the live one by accident.
     ```
-    psql "NEW_CONNECTION_STRING" -f ecoshop-backup-YYYY-MM-DD.sql
+    cd scripts
+    pwsh -File restore-database.ps1 -BackupFile ecoshop-backup-YYYY-MM-DD.sql
     ```
-    (`psql.exe` sits in the same folder as `pg_dump.exe`.) Then set `DATABASE_URL` in Render to the new database and redeploy.
+    After a real disaster, point `DATABASE_URL` in Render at the restored database and redeploy. To overwrite the live database in place instead, add `-Live` and type the database name when asked.
+  - **Rehearse the restore, once, before you need it.** A backup nobody has restored is a rumour rather than a plan. The full A to Z is in [docs/restore-rehearsal.md](docs/restore-rehearsal.md): where to find the connection strings, how to make the scratch database on Neon, and what to check afterwards. Write down how long it took, because on the bad day that is how long you are down for.
 - **Updating the software:** changes pushed to GitHub cause Render to rebuild the website automatically. The phone app must be rebuilt (Section 8) and re-uploaded for app changes.
 - **Built-in security:** passwords are stored securely (never in plain text); login is rate-limited and locks an account after repeated wrong attempts; connections are HTTPS only; photos added to live listings need office approval before customers see them; the money ledger is tamper-evident. The dashboard also runs with strict browser protections (a content-security policy) so that even a malicious link cannot hijack a signed-in session.
 - **Using more than one device:** the same login works on several devices at once (for example an officer's phone and the office computer). This is normal and safe. **Resetting a password immediately signs that person out on every device**, so if an account is ever misused, resetting the password (below) is the fastest way to lock the old holder out. Deactivating an account also blocks it at once.
