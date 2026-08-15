@@ -119,9 +119,19 @@ Open the project's `scripts` folder and **double-click `Backup Database.cmd`**.
 
 1. It asks for a connection string. Paste **A** (the live one) and press Enter.
    **Nothing appears on screen as you paste. That is deliberate, not a fault.**
-2. Wait. It says **Backup complete** and writes
-   `ecoshop-backup-YYYY-MM-DD.sql` into that same folder.
+2. Wait. It says **Backup complete** and tells you where it wrote the file.
+   By default that is your **EcoShopBackups** folder inside your user
+   folder, deliberately outside the project: a dump of every phone number
+   and order should not sit inside the code repository, where a careless
+   commit can pick it up.
 3. Press a key to close.
+
+To send it straight to a cloud-synced folder instead, which gets it off this
+machine without anyone having to remember:
+
+```bash
+pwsh -File backup-database.ps1 -OutputFolder D:/OneDrive/EcoShopBackups
+```
 
 If it says **FAILED**, stop. Do not treat the file as a backup. The usual causes
 are a mistyped connection string or no internet.
