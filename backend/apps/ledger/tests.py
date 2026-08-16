@@ -6,6 +6,7 @@ a hash chain, and never editable; commission splits reconcile exactly to gross.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.test import TestCase
@@ -16,7 +17,8 @@ from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
 from apps.catalogue.models import CatalogueItem, Section, Unit
-from apps.ledger.models import GENESIS_HASH, CommissionRatio, LedgerEntry
+from apps.approvals.models import ApprovalAction, ApprovalRequest, ApprovalStatus
+from apps.ledger.models import GENESIS_HASH, CommissionRatio, LedgerEntry, Payout
 from apps.ledger.services import (
     compute_split,
     record_payment_confirmed,
@@ -289,14 +291,195 @@ class LedgerReportAPITests(LedgerFixtureMixin, APITestCase):
         self.assertIn("farmer_share", resp.content.decode())
 
     def test_payout_sheet_aggregates_farmer_share(self):
+        """With nothing paid out yet, everything earned is still outstanding.
+
+        The sheet used to report a single "total_owed" taken from the ledger
+        alone, which quietly assumed no farmer had ever been paid. It now
+        reports what was earned, what has been handed over, and the difference.
+        """
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("ledger:ledgerentry-payout"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(resp.data), 1)
-        self.assertEqual(Decimal(resp.data[0]["total_owed"]), Decimal("360.00"))
+
+        row = resp.data[0]
+        self.assertEqual(Decimal(row["total_earned"]), Decimal("360.00"))
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("0.00"))
+        self.assertEqual(Decimal(row["outstanding"]), Decimal("360.00"))
 
     def test_verify_reports_valid_chain(self):
         self.client.force_authenticate(self.primary)
         resp = self.client.get(reverse("ledger:ledgerentry-verify"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertTrue(resp.data["valid"])
+
+
+class PayoutRecordTests(LedgerFixtureMixin, APITestCase):
+    """What the department has actually handed over.
+
+    The ledger says what a farmer earned. Until payments were recorded, the
+    sheet showed the same total every month and the only record of a settlement
+    was somebody remembering which dates they had already covered.
+    """
+
+    def setUp(self):
+        super().setUp()
+        record_payment_confirmed(self.order)
+        self.client.force_authenticate(self.primary)
+        self.today = timezone.localdate()
+
+    def _sheet(self):
+        resp = self.client.get(reverse("ledger:ledgerentry-payout"))
+        return {row["seller"]: row for row in resp.data}
+
+    def _pay(self, amount="100.00", **extra):
+        body = {
+            "seller": self.farmer.id,
+            "amount": amount,
+            "paid_on": str(self.today),
+            "method": "cash",
+        }
+        body.update(extra)
+        return self.client.post(reverse("ledger:payout-list"), body)
+
+    def test_a_farmer_starts_owed_everything_they_earned(self):
+        row = self._sheet()[self.farmer.id]
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("0.00"))
+        self.assertEqual(row["outstanding"], row["total_earned"])
+
+    def test_recording_a_payment_reduces_what_is_outstanding(self):
+        earned = Decimal(self._sheet()[self.farmer.id]["total_earned"])
+        resp = self._pay(amount="100.00")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+        row = self._sheet()[self.farmer.id]
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("100.00"))
+        self.assertEqual(Decimal(row["outstanding"]), earned - Decimal("100.00"))
+
+    def test_part_payments_add_up(self):
+        self._pay(amount="100.00")
+        self._pay(amount="50.00")
+        row = self._sheet()[self.farmer.id]
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("150.00"))
+
+    def test_the_sheet_ignores_the_date_filters(self):
+        """The old bug: the office read a period total and thought it was the
+        amount owed."""
+        self._pay(amount="100.00")
+        resp = self.client.get(
+            reverse("ledger:ledgerentry-payout") + "?date_from=2020-01-01&date_to=2020-01-02"
+        )
+        row = next(r for r in resp.data if r["seller"] == self.farmer.id)
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("100.00"))
+        self.assertGreater(Decimal(row["total_earned"]), Decimal("0.00"))
+
+    def test_who_recorded_it_and_when_is_kept(self):
+        self._pay(reference="Voucher 12", note="Handed over at the office")
+        payout = Payout.objects.get(seller=self.farmer)
+        self.assertEqual(payout.recorded_by, self.primary)
+        self.assertEqual(payout.reference, "Voucher 12")
+        self.assertEqual(payout.paid_on, self.today)
+
+    def test_a_payment_cannot_be_dated_in_the_future(self):
+        resp = self._pay(paid_on=str(self.today + timedelta(days=1)))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_zero_and_negative_amounts_are_refused(self):
+        self.assertEqual(self._pay(amount="0").status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self._pay(amount="-5").status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_only_farmers_are_paid_out(self):
+        resp = self._pay(seller=self.customer.id)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_farmer_cannot_record_their_own_payment(self):
+        self.client.force_authenticate(self.farmer)
+        resp = self._pay()
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_a_payment_record_cannot_be_edited(self):
+        self._pay()
+        payout = Payout.objects.get(seller=self.farmer)
+        resp = self.client.patch(
+            reverse("ledger:payout-list") + f"{payout.id}/", {"amount": "9999.00"}
+        )
+        self.assertIn(
+            resp.status_code,
+            {status.HTTP_404_NOT_FOUND, status.HTTP_405_METHOD_NOT_ALLOWED},
+        )
+        payout.refresh_from_db()
+        self.assertEqual(payout.amount, Decimal("100.00"))
+
+
+class PayoutCancellationTests(LedgerFixtureMixin, APITestCase):
+    """Striking out a payment written down in error."""
+
+    def setUp(self):
+        super().setUp()
+        record_payment_confirmed(self.order)
+        self.secondary = User.objects.create_user(
+            phone="9000000009", role=Role.SECONDARY_CONTROLLER, password="pw",
+            name="Assistant",
+        )
+        self.payout = Payout.objects.create(
+            seller=self.farmer, amount=Decimal("100.00"),
+            paid_on=timezone.localdate(), method="cash", recorded_by=self.primary,
+        )
+
+    def _cancel(self, reason="Entered twice by mistake"):
+        return self.client.post(
+            reverse("ledger:payout-cancel", args=[self.payout.id]), {"reason": reason}
+        )
+
+    def test_the_primary_controller_cancels_it_and_the_money_is_owed_again(self):
+        self.client.force_authenticate(self.primary)
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        self.payout.refresh_from_db()
+        self.assertTrue(self.payout.is_cancelled)
+        sheet = self.client.get(reverse("ledger:ledgerentry-payout")).data
+        row = next(r for r in sheet if r["seller"] == self.farmer.id)
+        self.assertEqual(Decimal(row["total_paid"]), Decimal("0.00"))
+
+    def test_the_record_is_kept_not_deleted(self):
+        self.client.force_authenticate(self.primary)
+        self._cancel(reason="Wrong farmer")
+        self.payout.refresh_from_db()
+        self.assertEqual(self.payout.cancel_reason, "Wrong farmer")
+        self.assertEqual(self.payout.cancelled_by, self.primary)
+        self.assertTrue(Payout.objects.filter(pk=self.payout.pk).exists())
+
+    def test_a_secondary_controller_only_files_a_request(self):
+        self.client.force_authenticate(self.secondary)
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+        self.payout.refresh_from_db()
+        self.assertFalse(self.payout.is_cancelled)
+
+    def test_approving_the_request_cancels_it(self):
+        self.client.force_authenticate(self.secondary)
+        self._cancel()
+        approval = ApprovalRequest.objects.get(
+            action=ApprovalAction.PAYOUT_CANCEL, status=ApprovalStatus.PENDING
+        )
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(
+            reverse("approvals:approvalrequest-approve", args=[approval.id]),
+            {"note": ""},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.payout.refresh_from_db()
+        self.assertTrue(self.payout.is_cancelled)
+
+    def test_a_reason_is_required(self):
+        self.client.force_authenticate(self.primary)
+        resp = self._cancel(reason="   ")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cancelling_twice_is_refused(self):
+        self.client.force_authenticate(self.primary)
+        self._cancel()
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)

@@ -14,15 +14,27 @@ from decimal import Decimal
 from django.db.models import Sum
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import mixins, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsController, IsPrimaryController
+from apps.approvals.gate import (
+    ApprovalAction,
+    GuardedAction,
+    needs_primary_approval,
+    record_done,
+)
 
-from .models import CommissionRatio, LedgerEntry
-from .serializers import CommissionRatioSerializer, LedgerEntrySerializer
-from .services import get_effective_ratio, verify_chain
+from .models import CommissionRatio, LedgerEntry, Payout
+from .serializers import (
+    CancelPayoutSerializer,
+    CommissionRatioSerializer,
+    LedgerEntrySerializer,
+    PayoutSerializer,
+    PayoutWriteSerializer,
+)
+from .services import cancel_payout, farmer_balances, get_effective_ratio, verify_chain
 
 
 class CommissionRatioViewSet(
@@ -136,25 +148,91 @@ class LedgerEntryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=False, methods=["get"])
     def payout(self, request):
-        """Each farmer's share owed for the filtered period — the payout sheet (§8)."""
-        qs = self.get_queryset().filter(farmer_share__gt=0)
-        rows = (
-            qs.values("seller", "seller__name", "seller__phone")
-            .annotate(total_owed=Sum("farmer_share"))
-            .order_by("seller__name")
-        )
-        data = [
-            {
-                "seller": r["seller"],
-                "seller_name": r["seller__name"],
-                "seller_phone": r["seller__phone"],
-                "total_owed": r["total_owed"],
-            }
-            for r in rows
-        ]
-        return Response(data)
+        """What each farmer has earned, been paid, and is still owed (§8).
+
+        All-time on purpose, and not affected by the date filters above. Those
+        answer "what happened in March"; this answers "what do we owe this
+        person today", which is the question somebody is holding cash to
+        settle. It used to be filtered, which meant the sheet showed the same
+        total every month and the only record of what had already been settled
+        was somebody's memory of which dates they had covered.
+        """
+        return Response(farmer_balances())
 
     @action(detail=False, methods=["get"])
     def verify(self, request):
         """Walk the hash chain and report tamper status (§8)."""
         return Response(verify_chain())
+
+
+class PayoutViewSet(
+    mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet
+):
+    """Payments the department has handed to farmers.
+
+    Any controller may record one: they are writing down something that already
+    happened, and the person who handed over the cash is the one who knows. It
+    cannot be edited afterwards, because a payment record that quietly changes
+    is worth nothing to an audit. A record made in error is cancelled instead,
+    and only a Primary Controller can allow that.
+    """
+
+    permission_classes = [IsController]
+    queryset = Payout.objects.select_related("seller", "recorded_by")
+
+    def get_serializer_class(self):
+        return PayoutWriteSerializer if self.action == "create" else PayoutSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if seller := self.request.query_params.get("seller"):
+            qs = qs.filter(seller_id=seller)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        serializer = PayoutWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payout = Payout.objects.create(
+            recorded_by=request.user, **serializer.validated_data
+        )
+        return Response(
+            PayoutSerializer(payout).data, status=status.HTTP_201_CREATED
+        )
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        """Strike out a payment recorded in error.
+
+        The row stays and is marked, so both the mistake and the correction are
+        visible. What the farmer is owed goes back up by the amount, which is
+        why this needs the Primary Controller like every other change that
+        moves money on paper.
+        """
+        payout = self.get_object()
+        serializer = CancelPayoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reason = serializer.validated_data["reason"]
+
+        if payout.is_cancelled:
+            return Response(
+                {"detail": "This payment record has already been cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        who = payout.seller.name or payout.seller.phone
+        guarded = GuardedAction(
+            action=ApprovalAction.PAYOUT_CANCEL,
+            target_id=payout.pk,
+            target_label=f"{who}, Rs {payout.amount} on {payout.paid_on}",
+            summary=(
+                f"Cancel the record of paying {who} Rs {payout.amount} on "
+                f"{payout.paid_on}. They go back to being owed that amount."
+            ),
+            reason=reason,
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+
+        cancel_payout(payout, cancelled_by=request.user, reason=reason)
+        record_done(request, guarded)
+        return Response(PayoutSerializer(payout).data)

@@ -52,8 +52,8 @@ def _money(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_MONEY, rounding=ROUND_HALF_UP)
 
 
-def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
-    """Work out and store each seller's delivery charge. Returns their sum.
+def price_seller_delivery(*, seller, seller_total: Decimal, destination):
+    """What one seller's trip costs, and how far it is. Changes nothing.
 
     Two pricing routes, and which one applies depends on the seller:
 
@@ -70,8 +70,38 @@ def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
     Each seller's minimum spend is judged against their own produce total, not
     the order's. Reaching free delivery on a big order from one farmer should
     not also carry a small side order from a farmer twice as far away.
+
+    This is the single place the rule lives, because two callers need it and
+    they must never disagree: checkout, which charges it, and the quote the
+    customer is shown before they commit. A quote that came out different from
+    the bill is worse than no quote.
+
+    Returns (charge, distance_km); distance is None when it did not apply.
     """
-    destination = area
+    charge = Decimal("0.00")
+    km = None
+
+    origin = None
+    pickup = (getattr(seller, "pickup_pincode", "") or "").strip()
+    if pickup:
+        origin = ServiceableArea.objects.filter(pincode=pickup).first()
+
+    if origin is not None and destination is not None:
+        km = distance_between_areas(origin, destination)
+
+    band = DeliveryDistanceBand.for_distance(km) if km is not None else None
+    if band is not None:
+        charge = band.charge_for(seller_total)
+    elif destination is not None:
+        # No distance to go on, so price it the way this system always has.
+        charge = destination.charge_for(seller_total)
+        km = None
+
+    return _money(charge), km
+
+
+def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
+    """Work out and store each seller's delivery charge. Returns their sum."""
     total = Decimal("0.00")
 
     for fulfilment in fulfilments:
@@ -81,27 +111,12 @@ def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
                 start=Decimal("0.00"),
             )
         )
-        charge = Decimal("0.00")
-        km = None
-
-        origin = None
-        pickup = (getattr(fulfilment.seller, "pickup_pincode", "") or "").strip()
-        if pickup:
-            origin = ServiceableArea.objects.filter(pincode=pickup).first()
-
-        if origin is not None and destination is not None:
-            km = distance_between_areas(origin, destination)
-
-        band = DeliveryDistanceBand.for_distance(km) if km is not None else None
-        if band is not None:
-            charge = band.charge_for(seller_total)
-        elif destination is not None:
-            # No distance to go on, so price it the way this system always has.
-            charge = destination.charge_for(seller_total)
-            km = None
+        charge, km = price_seller_delivery(
+            seller=fulfilment.seller, seller_total=seller_total, destination=area
+        )
 
         fulfilment.items_total = seller_total
-        fulfilment.delivery_charge = _money(charge)
+        fulfilment.delivery_charge = charge
         fulfilment.distance_km = km
         fulfilment.save(
             update_fields=["items_total", "delivery_charge", "distance_km"]
@@ -109,6 +124,100 @@ def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
         total += fulfilment.delivery_charge
 
     return _money(total)
+
+
+def quote_order(*, customer, address, items, fulfilment_method=FulfilmentMethod.DELIVERY):
+    """What this cart would cost, delivery included, before anyone commits.
+
+    Checkout used to be the first place the delivery charge appeared. The app
+    could work out the department's own pincode terms in the browser, but not a
+    farmer's, because only the server knows where that farmer collects from. So
+    for any cart holding a farmer's produce it said "shown on your order" and
+    printed a total that left the charge out. The customer read one number and
+    the deliverer asked for another. On a cash delivery, in a village, after a
+    farmer has already made the trip, that is how a delivery gets refused.
+
+    So the server answers the question instead. Same prices, same rule, same
+    code as the real thing (price_seller_delivery), which is what makes the
+    quote trustworthy rather than a second opinion.
+
+    Reads only. Stock is deliberately not checked here: a quote is a question
+    about money, and checkout remains the one place that decides whether the
+    produce is really there.
+    """
+    if not items:
+        raise ValidationError("Your cart is empty.")
+
+    is_delivery = fulfilment_method == FulfilmentMethod.DELIVERY
+    area = None
+    if is_delivery:
+        area = ServiceableArea.objects.filter(
+            pincode=address.pincode, is_active=True
+        ).first()
+        if area is None:
+            raise ValidationError(
+                f"We do not deliver to pincode {address.pincode} yet. "
+                "Please choose a serviceable delivery address."
+            )
+
+    wanted: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+    for entry in items:
+        wanted[int(entry["listing"])] += Decimal(entry["qty"])
+
+    listings = {
+        listing.id: listing
+        for listing in Listing.objects.select_related("seller", "catalogue_item").filter(
+            id__in=wanted.keys()
+        )
+    }
+
+    # Group by seller, because delivery is one trip per seller.
+    per_seller: dict[int, dict] = {}
+    items_total = Decimal("0.00")
+
+    for listing_id in sorted(wanted):
+        listing = listings.get(listing_id)
+        if listing is None or listing.status != ListingStatus.LIVE:
+            # Quietly skipped rather than refused. A stale cart line should not
+            # stop the customer seeing what the rest of it costs; checkout will
+            # say so plainly when they try to buy it.
+            continue
+        line_total = _money(listing.approved_price * wanted[listing_id])
+        seller = per_seller.setdefault(
+            listing.seller_id,
+            {"seller": listing.seller, "items_total": Decimal("0.00")},
+        )
+        seller["items_total"] += line_total
+        items_total += line_total
+
+    delivery_total = Decimal("0.00")
+    sellers = []
+    for entry in per_seller.values():
+        seller_total = _money(entry["items_total"])
+        charge = Decimal("0.00")
+        km = None
+        if is_delivery:
+            charge, km = price_seller_delivery(
+                seller=entry["seller"], seller_total=seller_total, destination=area
+            )
+        delivery_total += charge
+        sellers.append(
+            {
+                "seller_name": entry["seller"].name or entry["seller"].phone,
+                "items_total": seller_total,
+                "delivery_charge": charge,
+                "distance_km": km,
+            }
+        )
+
+    items_total = _money(items_total)
+    delivery_total = _money(delivery_total)
+    return {
+        "items_total": items_total,
+        "delivery_charge": delivery_total,
+        "total": _money(items_total + delivery_total),
+        "sellers": sellers,
+    }
 
 
 @transaction.atomic
@@ -337,6 +446,55 @@ def void_order(order: Order, *, voided_by, reason: str) -> Order:
         fields.append("payment_status")
 
     order.save(update_fields=fields)
+    return order
+
+
+@transaction.atomic
+def cancel_own_order(order: Order, *, customer) -> Order:
+    """A customer changing their mind before anyone has been told.
+
+    Safe precisely because it is early. Until the office approves an order, no
+    farmer knows it exists and nothing has been picked or packed, so calling it
+    off costs nobody anything and the produce goes straight back on sale.
+
+    That window is the whole point. Without it every mis-tap became a phone
+    call to the office and then a write-off, which now needs the Primary
+    Controller: a lot of ceremony for someone who pressed the wrong button and
+    noticed immediately. Once the order is approved this refuses, and the
+    customer rings the office as before.
+
+    Marked void with the customer named as the reason, so it stays out of the
+    money reports and the record still says who called it off and when.
+    """
+    if order.customer_id != customer.id:
+        raise ValidationError("That is not your order.")
+    if order.is_void:
+        raise ValidationError("This order has already been cancelled.")
+
+    released = order.fulfilments.exclude(
+        delivery_status=DeliveryStatus.AWAITING_APPROVAL
+    ).exists()
+    if released:
+        raise ValidationError(
+            "The office has already sent this order to the seller, so it cannot "
+            "be cancelled here. Please ring the office."
+        )
+
+    for fulfilment in order.fulfilments.prefetch_related("items__listing"):
+        for item in fulfilment.items.all():
+            listing = Listing.objects.select_for_update().get(pk=item.listing_id)
+            listing.stock_qty += item.qty
+            if listing.status == ListingStatus.OUT_OF_STOCK and listing.stock_qty > 0:
+                listing.status = ListingStatus.LIVE
+            listing.save(update_fields=["stock_qty", "status", "updated_at"])
+
+    order.fulfilments.update(delivery_status=DeliveryStatus.CANCELLED)
+
+    order.is_void = True
+    order.void_reason = "Cancelled by the customer before the office approved it."
+    order.voided_at = timezone.now()
+    order.voided_by = customer
+    order.save(update_fields=["is_void", "void_reason", "voided_at", "voided_by"])
     return order
 
 

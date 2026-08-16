@@ -184,11 +184,32 @@ Worth being clear, so nobody assumes more cover than exists.
 
 ---
 
+## Keeping the database from filling up with nothing
+
+Every sign-in and every automatic token refresh writes a row that records the
+login. Once that token has expired the row proves nothing, and on a free
+database plan there is no reason to keep collecting them.
+
+Eco-Shop clears the expired ones **every time the software is deployed**, so
+normally there is nothing to do. The free hosting plan has no scheduler, which
+is why it is tied to deploys rather than to a date.
+
+If several months go by with no update to the software, open the service on
+Render and click **Manual Deploy**. That runs the same clean-up. Once or twice
+a year is plenty at this size.
+
+Nothing about this touches orders, money or photos. It only removes expired
+login tokens.
+
+---
+
 ## The short version
 
 - Monthly, and before anything risky: `pwsh -File scripts/backup-database.ps1`
 - Send it to a cloud folder with `-OutputFolder`
 - Keep the last several, delete the very old
 - Rehearse a restore twice a year and write down how long it took
+- Once or twice a year, if there has been no software update, click **Manual
+  Deploy** on Render to clear out expired login tokens
 - On the bad day: back up the broken one first, restore into a new database,
   then repoint Render

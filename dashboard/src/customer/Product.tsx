@@ -106,6 +106,7 @@ export function Product() {
         )}
 
         <h2 className="product-name">{listing.item_name}</h2>
+        {listing.item_name_ml && <div className="ml product-name-ml">{listing.item_name_ml}</div>}
         <div className="product-price">
           ₹{price} <span className="muted">per {listing.unit_name}</span>
         </div>

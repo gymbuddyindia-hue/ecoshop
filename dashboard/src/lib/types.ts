@@ -35,6 +35,30 @@ export interface OrderFulfilment {
 
 export type FulfilmentMethod = 'delivery' | 'pickup'
 
+/** One seller's share of a checkout quote: their produce and their own trip. */
+export interface QuoteSeller {
+  seller_name: string
+  items_total: string
+  delivery_charge: string
+  /** How far this seller is from the address, when distance pricing applied. */
+  distance_km: string | null
+}
+
+/**
+ * What a cart would cost, answered by the server before anything is placed.
+ *
+ * The delivery charge on a farmer's produce depends on how far that farmer is
+ * from the delivery address, which the browser cannot know. Asking the server
+ * is what keeps the total on the checkout screen equal to the amount collected
+ * at the door.
+ */
+export interface Quote {
+  items_total: string
+  delivery_charge: string
+  total: string
+  sellers: QuoteSeller[]
+}
+
 export interface CustomerOrder {
   id: number
   payment_mode: string
@@ -104,6 +128,8 @@ export interface Listing {
   id: number
   catalogue_item: number
   item_name: string
+  /** The Malayalam name, shown under the English one. Blank if not filled in. */
+  item_name_ml: string
   section: string
   seller: number
   seller_name: string
@@ -285,11 +311,43 @@ export interface LedgerReport {
   entries: LedgerEntry[]
 }
 
+/**
+ * One farmer's standing with the department: what they have earned, what they
+ * have actually been handed, and the difference.
+ *
+ * All-time, and deliberately not affected by the date filters. Those answer
+ * "what happened in March"; this answers "what do we owe this person today",
+ * which is the question somebody is holding cash to settle.
+ */
 export interface PayoutRow {
   seller: number
   seller_name: string
   seller_phone: string
-  total_owed: number | string
+  total_earned: number | string
+  total_paid: number | string
+  outstanding: number | string
+}
+
+export type PayoutMethod = 'cash' | 'upi' | 'bank'
+
+/** A payment the department has already handed to a farmer. */
+export interface Payout {
+  id: number
+  seller: number
+  seller_name: string
+  seller_phone: string
+  amount: string
+  paid_on: string
+  method: PayoutMethod
+  method_display: string
+  reference: string
+  note: string
+  recorded_by: number
+  recorded_by_name: string
+  created_at: string
+  is_cancelled: boolean
+  cancel_reason: string
+  cancelled_at: string | null
 }
 
 export interface CommissionRatio {

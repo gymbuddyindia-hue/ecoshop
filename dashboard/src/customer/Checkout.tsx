@@ -8,6 +8,7 @@ import type {
   Address,
   CustomerOrder,
   FulfilmentMethod,
+  Quote,
   ServiceableArea,
 } from '../lib/types'
 
@@ -61,6 +62,33 @@ export function Checkout() {
     }
   }, [addresses.data, selected])
 
+  // What this cart really costs, delivery included, answered by the server.
+  //
+  // Produce sold by a farmer is priced by how far that farmer is from this
+  // address, and only the server knows where each one collects from. The
+  // browser used to leave that charge out and still call the result "total to
+  // pay": the customer read one number and the deliverer asked for another,
+  // which on a cash delivery is how a trip gets wasted and a farmer goes home
+  // unpaid. Re-asked whenever the address, the method or the cart changes.
+  const quote = useQuery({
+    queryKey: [
+      'quote',
+      selected,
+      method,
+      lines.map((l) => `${l.listing.id}:${l.qty}`).join(','),
+    ],
+    queryFn: () =>
+      api<Quote>('/api/orders/quote/', {
+        method: 'POST',
+        body: {
+          address: selected,
+          fulfilment_method: method,
+          items: lines.map((l) => ({ listing: l.listing.id, qty: String(l.qty) })),
+        },
+      }),
+    enabled: selected !== null && lines.length > 0,
+  })
+
   const place = useMutation({
     mutationFn: () =>
       api<CustomerOrder>('/api/orders/', {
@@ -105,21 +133,14 @@ export function Checkout() {
   const saved = addresses.data ?? []
   const chosen = saved.find((a) => a.id === selected)
 
-  // Shown before the order is placed so nothing at the end is a surprise. The
-  // server works the same figures out again from the saved pincode, and its
-  // answer is the one that counts.
   const isDelivery = method === 'delivery'
   const area = chosen ? activeAreas.find((a) => a.pincode === chosen.pincode) : undefined
   const minimum = Number(area?.minimum_order_value ?? 0)
-  const areaCharge = Number(area?.delivery_charge ?? 0)
   const belowMinimum = isDelivery && minimum > 0 && total < minimum
-  // Produce sold by a farmer is charged by how far that farmer is from here,
-  // which only the server can work out. Flagging it is honest; guessing it in
-  // the browser would eventually disagree with the real figure.
-  const hasFarmerItems = isDelivery && lines.some((l) => !l.listing.is_department)
-  const deliveryCharge = belowMinimum ? areaCharge : 0
-  const payable = total + deliveryCharge
   const shortBy = Math.max(0, minimum - total)
+
+  const deliveryCharge = quote.data ? Number(quote.data.delivery_charge) : null
+  const payable = quote.data ? Number(quote.data.total) : total
 
   return (
     <div className="shop">
@@ -224,16 +245,15 @@ export function Checkout() {
 
         {belowMinimum && (
           <p className="notice" style={{ marginTop: '1.2rem' }}>
-            Orders under ₹{minimum} to this pincode carry a ₹{areaCharge} delivery charge. Add
-            ₹{shortBy.toFixed(2)} more to have it delivered free.
+            The department's own stock is delivered free to this pincode on orders of ₹{minimum} or
+            more. Add ₹{shortBy.toFixed(2)} more to reach it.
           </p>
         )}
 
-        {hasFarmerItems && (
+        {isDelivery && quote.data && Number(quote.data.delivery_charge) > 0 && (
           <p className="notice" style={{ marginTop: '0.8rem' }}>
-            Your basket has produce from a farmer. Each farmer delivers their own part, so that
-            part is charged by how far they are from you. The exact amount is shown on your order
-            once it is placed.
+            The delivery charge below is the real amount. Each seller delivers their own part and
+            is charged for their own journey, so it is already counted in your total.
           </p>
         )}
 
@@ -245,18 +265,32 @@ export function Checkout() {
           <div className="summary-row">
             <span>Delivery</span>
             <span>
-              {hasFarmerItems
-                ? 'Shown on your order'
-                : deliveryCharge > 0
-                  ? `₹${deliveryCharge.toFixed(2)}`
-                  : 'Free'}
+              {quote.isPending
+                ? 'Working it out…'
+                : deliveryCharge === null
+                  ? 'Shown on your order'
+                  : deliveryCharge > 0
+                    ? `₹${deliveryCharge.toFixed(2)}`
+                    : 'Free'}
             </span>
           </div>
         )}
         <div className="summary-row total">
           <span>Total to pay</span>
-          <span>₹{payable.toFixed(2)}</span>
+          <span>{quote.isPending ? '…' : `₹${payable.toFixed(2)}`}</span>
         </div>
+        {isDelivery && quote.data && quote.data.sellers.length > 1 && (
+          <p className="muted small">
+            {quote.data.sellers.length} sellers, so {quote.data.sellers.length} trips. Each one is
+            charged for their own journey.
+          </p>
+        )}
+        {quote.isError && (
+          <p className="error-text">
+            Could not work out the delivery charge just now. The amount above may not include it.
+            Please try again in a moment.
+          </p>
+        )}
 
         {error && <p className="error-text">{error}</p>}
 

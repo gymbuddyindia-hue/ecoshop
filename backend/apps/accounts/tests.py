@@ -538,3 +538,137 @@ class ControllerManagementTests(APITestCase):
         self.assertIn("9000000001", phones)
         self.assertIn("9000000002", phones)
         self.assertNotIn("9000000020", phones)
+
+
+class ControllerRoleChangeTests(APITestCase):
+    """Handing over who is answerable.
+
+    A Primary Controller is the only person who can allow a write-off, a
+    delivery correction, a farmer or pincode removal or a charge change. The
+    role therefore has to be handed over from the dashboard when someone leaves
+    or goes on leave, and the office must never be able to end up with none.
+    """
+
+    def setUp(self):
+        self.primary = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12",
+            name="Officer",
+        )
+        self.secondary = User.objects.create_user(
+            phone="9000000002", role=Role.SECONDARY_CONTROLLER, password="pass12",
+            name="Assistant",
+        )
+        self.client.force_authenticate(self.primary)
+
+    def _set(self, user, **body):
+        return self.client.patch(reverse("controller-detail", args=[user.id]), body)
+
+    def test_a_secondary_can_be_made_primary(self):
+        resp = self._set(self.secondary, role="primary")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.secondary.refresh_from_db()
+        self.assertTrue(self.secondary.is_primary_controller)
+
+    def test_a_primary_can_step_down_once_someone_else_is_primary(self):
+        self._set(self.secondary, role="primary")
+        resp = self._set(self.primary, role="secondary")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.primary.refresh_from_db()
+        self.assertTrue(self.primary.is_secondary_controller)
+
+    def test_the_last_primary_cannot_step_down(self):
+        """Otherwise nothing could ever be approved again, including the
+        appointment of a replacement."""
+        resp = self._set(self.primary, role="secondary")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.primary.refresh_from_db()
+        self.assertTrue(self.primary.is_primary_controller)
+
+    def test_the_last_primary_cannot_be_deactivated(self):
+        resp = self._set(self.primary, is_active=False)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.primary.refresh_from_db()
+        self.assertTrue(self.primary.is_active)
+
+    def test_an_inactive_primary_does_not_count_as_cover(self):
+        spare = User.objects.create_user(
+            phone="9000000003", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        spare.is_active = False
+        spare.save(update_fields=["is_active"])
+        resp = self._set(self.primary, role="secondary")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_secondary_cannot_promote_themselves(self):
+        self.client.force_authenticate(self.secondary)
+        resp = self._set(self.secondary, role="primary")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.secondary.refresh_from_db()
+        self.assertTrue(self.secondary.is_secondary_controller)
+
+    def test_a_promoted_controller_can_allow_things_at_once(self):
+        """No re-login: the role is read from the database on every request."""
+        self._set(self.secondary, role="primary")
+        self.secondary.refresh_from_db()
+        self.assertTrue(self.secondary.is_primary_controller)
+
+    def test_deactivating_a_secondary_is_unaffected(self):
+        resp = self._set(self.secondary, is_active=False)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.secondary.refresh_from_db()
+        self.assertFalse(self.secondary.is_active)
+
+
+class SharedDeviceLoginTests(APITestCase):
+    """Signing in on a phone that is not yours.
+
+    Sessions last a month so that nobody using the app twice a week is locked
+    out of an account they cannot reset themselves. Phones here are also shared
+    and borrowed, and those two facts pull in opposite directions, so the
+    person signing in gets to say which situation they are in.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_customer(phone="9000000004", password="pass12")
+        self.url = reverse("token_obtain_pair")
+
+    def _login(self, **extra):
+        body = {"phone": "9000000004", "password": "pass12"}
+        body.update(extra)
+        return self.client.post(self.url, body)
+
+    @staticmethod
+    def _lifetime(resp):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        refresh = RefreshToken(resp.data["refresh"])
+        return refresh["exp"] - refresh["iat"]
+
+    def test_an_ordinary_sign_in_lasts_the_full_time(self):
+        resp = self._login()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertGreater(self._lifetime(resp), 20 * 24 * 3600)
+
+    def test_a_shared_phone_gets_a_short_session(self):
+        resp = self._login(shared_device=True)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        lifetime = self._lifetime(resp)
+        self.assertLess(lifetime, 24 * 3600)
+        self.assertGreater(lifetime, 3600)
+
+    def test_the_short_session_still_works_right_now(self):
+        """Shorter, not broken: they came to do something."""
+        resp = self._login(shared_device=True)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
+        me = self.client.get(reverse("accounts:me"))
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+
+    def test_leaving_the_box_out_altogether_is_a_normal_sign_in(self):
+        """Older app builds do not send the field at all."""
+        resp = self._login()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertGreater(self._lifetime(resp), 20 * 24 * 3600)
+
+    def test_a_wrong_password_is_still_refused_either_way(self):
+        resp = self._login(password="nope12", shared_device=True)
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)

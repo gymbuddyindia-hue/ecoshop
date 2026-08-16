@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { apiList } from '../lib/api'
+import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { useConfirm } from '../components/Confirm'
 import type { CustomerOrder } from '../lib/types'
 
 function paymentLabel(mode: string): string {
@@ -11,9 +13,24 @@ function paymentLabel(mode: string): string {
   return mode
 }
 
+/**
+ * Whether the customer can still call this off themselves.
+ *
+ * Only while the office has not approved it, which is exactly while no seller
+ * knows it exists. After that a farmer may already have picked the produce, so
+ * it becomes a phone call and the office's decision.
+ */
+function canCancel(order: CustomerOrder): boolean {
+  if (order.is_void) return false
+  return order.fulfilments.every((f) => f.delivery_status === 'awaiting_approval')
+}
+
 export function Orders() {
   const { user } = useAuth()
   const nav = useNavigate()
+  const qc = useQueryClient()
+  const confirm = useConfirm()
+  const [error, setError] = useState('')
   // Farmers see this same screen as their purchases, so it needs a way back to
   // the produce they owe someone. A customer has no second list and sees none
   // of this.
@@ -21,6 +38,19 @@ export function Orders() {
   const { data, isLoading } = useQuery({
     queryKey: ['orders'],
     queryFn: () => apiList<CustomerOrder>('/api/orders/'),
+  })
+
+  const cancel = useMutation({
+    mutationFn: (order: CustomerOrder) =>
+      api(`/api/orders/${order.id}/cancel/`, { method: 'POST' }),
+    onSuccess: () => {
+      setError('')
+      qc.invalidateQueries({ queryKey: ['orders'] })
+      // The produce goes back on sale, so the shop is now out of date.
+      qc.invalidateQueries({ queryKey: ['listings'] })
+    },
+    onError: (e) =>
+      setError(e instanceof ApiError ? e.message : 'Could not cancel that order.'),
   })
 
   return (
@@ -41,6 +71,7 @@ export function Orders() {
       )}
 
       <main className="shop-body">
+        {error && <p className="error-text">{error}</p>}
         {isLoading && <p className="empty-state">Loading…</p>}
         {data && data.length === 0 && (
           <p className="empty-state">
@@ -91,6 +122,45 @@ export function Orders() {
                 ? ` · Delivery ₹${order.delivery_charge}`
                 : ' · Delivery free'}
             </div>
+
+            {order.is_void && (
+              <div className="muted small" style={{ marginTop: '0.4rem' }}>
+                Cancelled. {order.void_reason}
+              </div>
+            )}
+
+            {canCancel(order) && (
+              <button
+                className="btn btn-ghost btn-sm"
+                style={{ marginTop: '0.6rem' }}
+                onClick={() =>
+                  confirm({
+                    title: `Cancel order #${order.id}?`,
+                    body: (
+                      <>
+                        <p>
+                          The office has not sent this to the seller yet, so nothing has been
+                          picked or packed. Cancelling now costs nobody anything and puts the
+                          produce back on sale.
+                        </p>
+                        <p>You cannot undo this. Order again if you change your mind.</p>
+                      </>
+                    ),
+                    confirmLabel: 'Cancel my order',
+                    tone: 'danger',
+                    onConfirm: () => cancel.mutate(order),
+                  })
+                }
+                disabled={cancel.isPending}
+              >
+                Cancel this order
+              </button>
+            )}
+            {!order.is_void && !canCancel(order) && (
+              <div className="muted small" style={{ marginTop: '0.4rem' }}>
+                The seller has been told about this order. To change it, please ring the office.
+              </div>
+            )}
           </div>
         ))}
       </main>

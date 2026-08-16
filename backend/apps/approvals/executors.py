@@ -164,6 +164,16 @@ def _delete_band(approval: ApprovalRequest, actor: User) -> str:
     return f"Distance charge {label} removed."
 
 
+def _cancel_payout(approval: ApprovalRequest, actor: User) -> str:
+    from apps.ledger.models import Payout
+    from apps.ledger.services import cancel_payout
+
+    payout = _get(Payout, approval.target_id, "This payment record no longer exists.")
+    cancel_payout(payout, cancelled_by=actor, reason=approval.reason)
+    who = payout.seller.name or payout.seller.phone
+    return f"Payment of Rs {payout.amount} to {who} struck out. They are owed it again."
+
+
 EXECUTORS = {
     ApprovalAction.ORDER_VOID: _void_order,
     ApprovalAction.ORDER_UNDO_DELIVERY: _undo_delivery,
@@ -173,6 +183,7 @@ EXECUTORS = {
     ApprovalAction.BAND_CREATE: _create_band,
     ApprovalAction.BAND_UPDATE: _update_band,
     ApprovalAction.BAND_DELETE: _delete_band,
+    ApprovalAction.PAYOUT_CANCEL: _cancel_payout,
 }
 
 

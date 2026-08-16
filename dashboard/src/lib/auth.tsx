@@ -5,7 +5,7 @@ import type { User } from './types'
 interface AuthContextValue {
   user: User | null
   loading: boolean
-  login: (phone: string, password: string) => Promise<void>
+  login: (phone: string, password: string, sharedDevice?: boolean) => Promise<void>
   logout: () => void
   /** Re-read the profile, so a name changed in Account updates everywhere. */
   refreshUser: () => Promise<void>
@@ -28,8 +28,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }, [])
 
-  async function login(phone: string, password: string): Promise<void> {
-    await apiLogin(phone, password)
+  async function login(
+    phone: string,
+    password: string,
+    sharedDevice = false,
+  ): Promise<void> {
+    await apiLogin(phone, password, sharedDevice)
     const me = await api<User>('/api/auth/me/')
     setUser(me)
   }

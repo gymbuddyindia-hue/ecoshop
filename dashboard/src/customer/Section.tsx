@@ -74,6 +74,7 @@ export function Section() {
                 )}
                 <div className="info">
                   <h3>{l.item_name}</h3>
+                  {l.item_name_ml && <div className="ml">{l.item_name_ml}</div>}
                   <div className="price">
                     ₹{price} <span className="muted">/ {l.unit_name}</span>
                   </div>

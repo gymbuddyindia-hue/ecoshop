@@ -38,6 +38,7 @@ from .serializers import (
     FarmerWriteSerializer,
     ProfileUpdateSerializer,
     SetPasswordSerializer,
+    SharedDeviceTokenSerializer,
     UserSerializer,
 )
 from .validators import normalize_phone
@@ -83,6 +84,9 @@ class ThrottledTokenObtainPairView(TokenObtainPairView):
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
+    # Lets the person signing in say the phone is not theirs, which shortens
+    # the session to a few hours instead of a month.
+    serializer_class = SharedDeviceTokenSerializer
 
     @staticmethod
     def _login_key(request) -> str | None:

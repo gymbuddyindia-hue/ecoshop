@@ -35,6 +35,7 @@ class ApprovalAction(models.TextChoices):
     BAND_CREATE = "band_create", "Add a distance charge"
     BAND_UPDATE = "band_update", "Change a distance charge"
     BAND_DELETE = "band_delete", "Remove a distance charge"
+    PAYOUT_CANCEL = "payout_cancel", "Cancel a record of paying a farmer"
 
 
 class ApprovalStatus(models.TextChoices):

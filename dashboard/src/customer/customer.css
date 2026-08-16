@@ -133,6 +133,14 @@
   font-size: var(--text-base);
   font-weight: 600;
 }
+/* The Malayalam name, directly under the English one. Most people here read it
+   first, so it sits close enough to be read as the same label rather than as a
+   separate line of detail. */
+.product .info .ml {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
 .product .price {
   font-weight: 600;
 }
@@ -444,4 +452,29 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-text-muted);
+}
+
+/* "This phone is not mine" at sign-in.
+   Phones are shared and borrowed here, and the long session that stops a
+   farmer being locked out is the same one that would leave them signed in on
+   someone else's handset. The checkbox lets them say which it is. */
+.shared-device {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.2rem 0 0.4rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.shared-device input {
+  margin-top: 0.15rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.shared-device-hint {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }

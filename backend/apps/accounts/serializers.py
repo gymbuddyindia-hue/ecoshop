@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
+from datetime import timedelta
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import Role, User
 from .validators import normalize_phone, sanitize_name
@@ -175,10 +179,50 @@ class ControllerWriteSerializer(serializers.Serializer):
 
     def update(self, instance: User, validated_data) -> User:
         instance.name = validated_data.get("name", instance.name)
+
+        fields = ["name"]
         if "is_active" in validated_data:
             instance.is_active = validated_data["is_active"]
-        instance.save(update_fields=["name", "is_active"])
+            fields.append("is_active")
+        if "role" in validated_data:
+            instance.role = validated_data["role"]
+            fields.append("role")
+
+        instance.save(update_fields=fields)
         return instance
+
+    def validate(self, attrs):
+        """Never let the office lock itself out of its own decisions.
+
+        A handful of corrections can only be made by a Primary Controller:
+        writing an order off, undoing a delivery, removing a farmer or a
+        pincode, changing a delivery charge. With no active Primary Controller
+        left, none of those can ever happen again, and no one can appoint a
+        replacement either, because appointing one is itself Primary-only.
+
+        So the last active Primary Controller cannot be demoted or switched
+        off. Appoint the replacement first, then step down.
+        """
+        if self.instance is None or not self.instance.is_primary_controller:
+            return attrs
+
+        losing_primary = (
+            attrs.get("role") not in (None, Role.PRIMARY_CONTROLLER)
+            or attrs.get("is_active") is False
+        )
+        if not losing_primary:
+            return attrs
+
+        others = User.objects.filter(
+            role=Role.PRIMARY_CONTROLLER, is_active=True
+        ).exclude(pk=self.instance.pk)
+        if not others.exists():
+            raise serializers.ValidationError(
+                "This is the only Primary Controller. Make somebody else a "
+                "Primary Controller first, or nobody will be able to approve "
+                "write-offs, delivery corrections or charge changes."
+            )
+        return attrs
 
     def to_representation(self, instance: User):
         return ControllerSerializer(instance).data
@@ -298,3 +342,42 @@ class CustomerSignupSerializer(serializers.Serializer):
 
     def to_representation(self, instance: User):
         return UserSerializer(instance).data
+
+
+class SharedDeviceTokenSerializer(TokenObtainPairSerializer):
+    """Sign in, with the option to say this phone is not yours.
+
+    Phones get shared and borrowed here, and a session normally lasts a month
+    so that nobody is locked out of an app they use twice a week. Those two
+    facts fight each other: the same setting that stops a farmer being signed
+    out is the one that leaves them signed in on a neighbour's handset.
+
+    So the person signing in gets to say which situation they are in. Ticking
+    the box shortens their session to a few hours, which is long enough to
+    finish what they came to do and short enough that a forgotten sign-out
+    stops mattering by evening.
+
+    Signing out is still the reliable answer, and the screen says so. This is
+    for the times somebody forgets.
+    """
+
+    SHARED_DEVICE_LIFETIME = timedelta(
+        hours=int(os.getenv("DJANGO_SHARED_DEVICE_HOURS", "8"))
+    )
+
+    shared_device = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        shared = attrs.pop("shared_device", False)
+        data = super().validate(attrs)
+        if not shared:
+            return data
+
+        # Re-issue the refresh token with a short life. The access token is
+        # already short, so the refresh is the one that decides how long this
+        # phone stays signed in.
+        refresh = self.get_token(self.user)
+        refresh.set_exp(lifetime=self.SHARED_DEVICE_LIFETIME)
+        data["refresh"] = str(refresh)
+        data["access"] = str(refresh.access_token)
+        return data

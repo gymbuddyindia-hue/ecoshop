@@ -2,8 +2,17 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, apiList, tokenStore } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 import { Modal } from '../components/Modal'
-import type { CommissionRatio, LedgerReport, PayoutRow, Section } from '../lib/types'
+import type {
+  CommissionRatio,
+  LedgerReport,
+  Payout,
+  PayoutMethod,
+  PayoutRow,
+  Section,
+} from '../lib/types'
 import './table-page.css'
 import './reports.css'
 
@@ -177,7 +186,14 @@ export function Reports() {
       {tab === 'ledger' ? (
         <LedgerView report={report.data} loading={report.isLoading} />
       ) : (
-        <PayoutView rows={payouts.data} loading={payouts.isLoading} />
+        <PayoutView
+          rows={payouts.data}
+          loading={payouts.isLoading}
+          onRefresh={() => {
+            qc.invalidateQueries({ queryKey: ['payouts'] })
+            qc.invalidateQueries({ queryKey: ['approvals'] })
+          }}
+        />
       )}
     </div>
   )
@@ -212,13 +228,13 @@ function LedgerView({ report, loading }: { report?: LedgerReport; loading: boole
           <tbody>
             {report.entries.map((e) => (
               <tr key={e.id}>
-                <td>{new Date(e.timestamp).toLocaleDateString('en-IN')}</td>
-                <td><strong>{e.item_name}</strong></td>
-                <td>{e.seller_name || `#${e.seller}`}</td>
-                <td>{money(e.gross_amount)}</td>
-                <td>{money(e.department_share)}</td>
-                <td>{money(e.farmer_share)}</td>
-                <td className="small">{e.payment_mode}</td>
+                <td data-label="Date">{new Date(e.timestamp).toLocaleDateString('en-IN')}</td>
+                <td data-label="Item"><strong>{e.item_name}</strong></td>
+                <td data-label="Seller">{e.seller_name || `#${e.seller}`}</td>
+                <td data-label="Gross">{money(e.gross_amount)}</td>
+                <td data-label="Department">{money(e.department_share)}</td>
+                <td data-label="Farmer">{money(e.farmer_share)}</td>
+                <td className="small" data-label="Payment">{e.payment_mode}</td>
               </tr>
             ))}
             {report.entries.length === 0 && (
@@ -231,43 +247,353 @@ function LedgerView({ report, loading }: { report?: LedgerReport; loading: boole
   )
 }
 
-function PayoutView({ rows, loading }: { rows?: PayoutRow[]; loading: boolean }) {
+/**
+ * What each farmer is owed, and what they have already been given.
+ *
+ * The sheet used to show only what was earned in the filtered period, with no
+ * record of any payment. Come the second month the office read the same total
+ * again and the only way to know what had been settled was to remember which
+ * dates were already covered. Now every payment is written down, and the
+ * number that matters is the difference.
+ */
+function PayoutView({
+  rows,
+  loading,
+  onRefresh,
+}: {
+  rows?: PayoutRow[]
+  loading: boolean
+  onRefresh: () => void
+}) {
+  const [paying, setPaying] = useState<PayoutRow | null>(null)
+  const [history, setHistory] = useState<PayoutRow | null>(null)
+  const [notice, setNotice] = useState('')
+
   if (loading) return <div className="page-state">Loading payouts…</div>
   const list = rows ?? []
-  const total = list.reduce((sum, r) => sum + Number(r.total_owed), 0)
+  const outstanding = list.reduce((sum, r) => sum + Number(r.outstanding), 0)
 
   return (
-    <div className="card">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Farmer</th>
-            <th>Mobile</th>
-            <th>Owed for this period</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => (
-            <tr key={r.seller}>
-              <td><strong>{r.seller_name || `#${r.seller}`}</strong></td>
-              <td>{r.seller_phone}</td>
-              <td>{money(r.total_owed)}</td>
-            </tr>
-          ))}
-          {list.length === 0 && (
-            <tr><td colSpan={3} className="empty">No farmer payouts for these filters.</td></tr>
-          )}
-        </tbody>
-        {list.length > 0 && (
-          <tfoot>
+    <>
+      {notice && <ApprovalNotice message={notice} onDismiss={() => setNotice('')} />}
+
+      <p className="muted" style={{ marginBottom: '0.75rem' }}>
+        These totals are for all time, not the dates chosen above. Outstanding is what the farmer
+        is owed today: everything they have earned, less every payment recorded here.
+      </p>
+
+      <div className="card">
+        <table className="table">
+          <thead>
             <tr>
-              <td colSpan={2}><strong>Total to pay out</strong></td>
-              <td><strong>{money(total)}</strong></td>
+              <th>Farmer</th>
+              <th>Mobile</th>
+              <th>Earned</th>
+              <th>Already paid</th>
+              <th>Outstanding</th>
+              <th aria-label="Actions"></th>
             </tr>
-          </tfoot>
-        )}
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.seller}>
+                <td data-label="Farmer"><strong>{r.seller_name || `#${r.seller}`}</strong></td>
+                <td data-label="Mobile">{r.seller_phone}</td>
+                <td data-label="Earned">{money(r.total_earned)}</td>
+                <td data-label="Already paid">{money(r.total_paid)}</td>
+                <td data-label="Outstanding">
+                  <strong>{money(r.outstanding)}</strong>
+                  {Number(r.outstanding) < 0 && (
+                    <div className="muted small">Overpaid. Please check.</div>
+                  )}
+                </td>
+                <td className="row-actions">
+                  {Number(r.outstanding) > 0 && (
+                    <button className="btn btn-primary btn-sm" onClick={() => setPaying(r)}>
+                      Record payment
+                    </button>
+                  )}
+                  <button className="btn btn-ghost btn-sm" onClick={() => setHistory(r)}>
+                    Payments
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {list.length === 0 && (
+              <tr><td colSpan={6} className="empty">No farmer has earned anything yet.</td></tr>
+            )}
+          </tbody>
+          {list.length > 0 && (
+            <tfoot>
+              <tr>
+                <td colSpan={4}><strong>Still to pay out</strong></td>
+                <td colSpan={2}><strong>{money(outstanding)}</strong></td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+
+      {paying && (
+        <RecordPaymentModal
+          row={paying}
+          onClose={() => setPaying(null)}
+          onDone={() => {
+            setNotice('')
+            onRefresh()
+          }}
+        />
+      )}
+      {history && (
+        <PaymentHistoryModal
+          row={history}
+          onClose={() => setHistory(null)}
+          onDone={(filed) => {
+            setNotice(filed ?? '')
+            onRefresh()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function RecordPaymentModal({
+  row,
+  onClose,
+  onDone,
+}: {
+  row: PayoutRow
+  onClose: () => void
+  onDone: () => void
+}) {
+  const owed = Number(row.outstanding)
+  const [amount, setAmount] = useState(owed.toFixed(2))
+  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
+  const [method, setMethod] = useState<PayoutMethod>('cash')
+  const [reference, setReference] = useState('')
+  const [note, setNote] = useState('')
+
+  const save = useMutation({
+    mutationFn: () =>
+      api('/api/ledger/payouts/', {
+        method: 'POST',
+        body: {
+          seller: row.seller,
+          amount,
+          paid_on: paidOn,
+          method,
+          reference: reference.trim(),
+          note: note.trim(),
+        },
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = save.error instanceof ApiError ? save.error.message : ''
+  const entered = Number(amount) || 0
+
+  return (
+    <Modal title={`Record a payment to ${row.seller_name || row.seller_phone}`} onClose={onClose}>
+      <p className="muted">
+        Write this down only once the farmer has actually been paid. It is a record of what
+        happened, not an instruction to pay: nothing here moves any money.
+      </p>
+      <p className="muted">They are owed {money(row.outstanding)} at the moment.</p>
+
+      <label className="field">
+        <span>Amount paid (₹)</span>
+        <input
+          className="input"
+          type="number"
+          min="0"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          autoFocus
+        />
+      </label>
+
+      <label className="field">
+        <span>Paid on</span>
+        <input
+          className="input"
+          type="date"
+          value={paidOn}
+          max={new Date().toISOString().slice(0, 10)}
+          onChange={(e) => setPaidOn(e.target.value)}
+        />
+      </label>
+
+      <label className="field">
+        <span>How it was paid</span>
+        <select
+          className="input"
+          value={method}
+          onChange={(e) => setMethod(e.target.value as PayoutMethod)}
+        >
+          <option value="cash">Cash</option>
+          <option value="upi">UPI</option>
+          <option value="bank">Bank transfer</option>
+        </select>
+      </label>
+
+      <label className="field">
+        <span>Reference (optional)</span>
+        <input
+          className="input"
+          placeholder="e.g. UPI reference or voucher number"
+          value={reference}
+          onChange={(e) => setReference(e.target.value)}
+        />
+      </label>
+
+      <label className="field">
+        <span>Note (optional)</span>
+        <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+
+      {entered > 0 && entered < owed && (
+        <p className="notice">
+          A part payment. {money((owed - entered).toFixed(2))} stays outstanding.
+        </p>
+      )}
+      {entered > owed && (
+        <p className="void-warning">
+          That is more than they are owed. Only record it if the money really was handed over.
+        </p>
+      )}
+
+      <p className="muted">
+        A payment record cannot be edited afterwards. A mistake is cancelled instead, and only the
+        Primary Controller can allow that.
+      </p>
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => save.mutate()}
+          disabled={save.isPending || entered <= 0}
+        >
+          Record the payment
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function PaymentHistoryModal({
+  row,
+  onClose,
+  onDone,
+}: {
+  row: PayoutRow
+  onClose: () => void
+  onDone: (filed: string | null) => void
+}) {
+  const [cancelling, setCancelling] = useState<Payout | null>(null)
+  const [reason, setReason] = useState('')
+
+  const payments = useQuery({
+    queryKey: ['payouts', 'list', row.seller],
+    queryFn: () => apiList<Payout>(`/api/ledger/payouts/?seller=${row.seller}`),
+  })
+
+  const cancel = useMutation({
+    mutationFn: (p: Payout) =>
+      api(`/api/ledger/payouts/${p.id}/cancel/`, {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      }),
+    onSuccess: (result) => {
+      setCancelling(null)
+      setReason('')
+      payments.refetch()
+      onDone(filedForApproval(result))
+    },
+  })
+  const errorMsg = cancel.error instanceof ApiError ? cancel.error.message : ''
+  const list = payments.data ?? []
+
+  return (
+    <Modal title={`Payments to ${row.seller_name || row.seller_phone}`} onClose={onClose}>
+      {payments.isLoading && <p className="muted">Loading…</p>}
+      {!payments.isLoading && list.length === 0 && (
+        <p className="muted">Nothing has been paid to this farmer yet.</p>
+      )}
+
+      {list.map((p) => (
+        <div key={p.id} className="payout-row">
+          <div>
+            <strong>{money(p.amount)}</strong>{' '}
+            <span className="muted">
+              {p.method_display} on {p.paid_on}
+            </span>
+            <div className="muted small">
+              recorded by {p.recorded_by_name}
+              {p.reference ? `, ref ${p.reference}` : ''}
+            </div>
+            {p.note && <div className="muted small">{p.note}</div>}
+            {p.is_cancelled && (
+              <div className="payout-cancelled">Cancelled: {p.cancel_reason}</div>
+            )}
+          </div>
+          {!p.is_cancelled && (
+            <button className="btn btn-ghost btn-sm" onClick={() => setCancelling(p)}>
+              Cancel record
+            </button>
+          )}
+        </div>
+      ))}
+
+      {cancelling && (
+        <>
+          <p className="void-warning" style={{ marginTop: '1rem' }}>
+            Cancelling the record of {money(cancelling.amount)} paid on {cancelling.paid_on} puts
+            that amount back on what this farmer is owed. Only do this if the payment was written
+            down in error. Only the Primary Controller can allow it.
+          </p>
+          <label className="field">
+            <span>Why is this record wrong?</span>
+            <input
+              className="input"
+              placeholder="e.g. Entered twice by mistake"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              autoFocus
+            />
+          </label>
+          {errorMsg && <div className="login-error">{errorMsg}</div>}
+          <div className="modal-actions">
+            <button className="btn btn-ghost" onClick={() => setCancelling(null)}>
+              Keep the record
+            </button>
+            <button
+              className="btn btn-danger"
+              onClick={() => cancel.mutate(cancelling)}
+              disabled={cancel.isPending || reason.trim().length === 0}
+            >
+              Cancel this record
+            </button>
+          </div>
+        </>
+      )}
+
+      {!cancelling && (
+        <div className="modal-actions">
+          <button className="btn btn-primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      )}
+    </Modal>
   )
 }
 

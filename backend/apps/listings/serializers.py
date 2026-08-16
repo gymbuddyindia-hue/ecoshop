@@ -50,6 +50,11 @@ class ListingSerializer(serializers.ModelSerializer):
     photos = serializers.SerializerMethodField()
     stock_qty = serializers.SerializerMethodField()
     item_name = serializers.CharField(source="catalogue_item.name_en", read_only=True)
+    # The Malayalam name, shown under the English one wherever produce is
+    # offered. The office already types it into the catalogue, and most people
+    # buying here read Malayalam first and English second; leaving it out of the
+    # shop made them work out "Amaranthus" from a photograph.
+    item_name_ml = serializers.CharField(source="catalogue_item.name_ml", read_only=True)
     section = serializers.CharField(source="catalogue_item.section.slug", read_only=True)
     seller_name = serializers.CharField(source="seller.name", read_only=True)
     # Present only when a controller listed on the farmer's behalf.
@@ -62,6 +67,7 @@ class ListingSerializer(serializers.ModelSerializer):
             "id",
             "catalogue_item",
             "item_name",
+            "item_name_ml",
             "section",
             "seller",
             "seller_name",

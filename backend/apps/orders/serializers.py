@@ -249,6 +249,43 @@ class VoidOrderSerializer(serializers.Serializer):
         return cleaned
 
 
+class QuoteSerializer(serializers.Serializer):
+    """Asking what a cart would cost, delivery included, before committing.
+
+    Deliberately the same shape as checkout, so the thing quoted and the thing
+    bought cannot drift apart.
+    """
+
+    address = serializers.PrimaryKeyRelatedField(queryset=Address.objects.all())
+    fulfilment_method = serializers.ChoiceField(
+        choices=FulfilmentMethod.choices, default=FulfilmentMethod.DELIVERY
+    )
+    items = CheckoutItemSerializer(many=True, allow_empty=False)
+
+    def validate_address(self, address: Address) -> Address:
+        if address.customer_id != self.context["request"].user.id:
+            raise serializers.ValidationError("That address is not yours.")
+        return address
+
+
+class QuoteSellerSerializer(serializers.Serializer):
+    """One seller's share of a quote: their produce and their own trip."""
+
+    seller_name = serializers.CharField()
+    items_total = serializers.DecimalField(max_digits=12, decimal_places=2)
+    delivery_charge = serializers.DecimalField(max_digits=10, decimal_places=2)
+    distance_km = serializers.DecimalField(
+        max_digits=6, decimal_places=2, allow_null=True
+    )
+
+
+class QuoteResultSerializer(serializers.Serializer):
+    items_total = serializers.DecimalField(max_digits=12, decimal_places=2)
+    delivery_charge = serializers.DecimalField(max_digits=10, decimal_places=2)
+    total = serializers.DecimalField(max_digits=12, decimal_places=2)
+    sellers = QuoteSellerSerializer(many=True)
+
+
 class UndoDeliverySerializer(serializers.Serializer):
     """Taking a delivery back to pending. The reason is required: a farmer's
     payout changes, so the department has to be able to say why."""

@@ -21,10 +21,29 @@ export function Controllers() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['controllers'] })
 
   const confirm = useConfirm()
+  const [problem, setProblem] = useState('')
+
   const toggleActive = useMutation({
     mutationFn: (c: Controller) =>
       api(`/api/controllers/${c.id}/`, { method: 'PATCH', body: { is_active: !c.is_active } }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setProblem('')
+      refresh()
+    },
+    onError: (e) => setProblem(e instanceof ApiError ? e.message : 'Could not change that.'),
+  })
+
+  // Who is answerable for the corrections nobody else can make. Kept on this
+  // page rather than hidden in the database, because the office needs to be
+  // able to hand the role over when someone leaves or goes on long leave.
+  const setRole = useMutation({
+    mutationFn: ({ c, role }: { c: Controller; role: 'primary' | 'secondary' }) =>
+      api(`/api/controllers/${c.id}/`, { method: 'PATCH', body: { role } }),
+    onSuccess: () => {
+      setProblem('')
+      refresh()
+    },
+    onError: (e) => setProblem(e instanceof ApiError ? e.message : 'Could not change the role.'),
   })
 
   if (isLoading) return <div className="page-state">Loading controllers…</div>
@@ -38,13 +57,21 @@ export function Controllers() {
         <div>
           <h1>Controllers</h1>
           <p className="muted">
-            Office staff who run Eco-Shop. Add a secondary controller, or reset a forgotten password.
+            Office staff who run Eco-Shop. Add a controller, change who is Primary, or reset a
+            forgotten password.
+          </p>
+          <p className="muted">
+            Only a Primary Controller can allow an order to be written off, a delivery to be
+            undone, a farmer or pincode to be removed, or a delivery charge to be changed. Keep at
+            least two, so the work does not stop when one of them is away.
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>
           + Add controller
         </button>
       </header>
+
+      {problem && <div className="login-error" style={{ marginBottom: '1rem' }}>{problem}</div>}
 
       <div className="card">
         <table className="table">
@@ -60,18 +87,64 @@ export function Controllers() {
           <tbody>
             {controllers.map((c) => (
               <tr key={c.id}>
-                <td>
+                <td data-label="Name">
                   <strong>{c.name || 'Unnamed'}</strong>
                   {c.id === user?.id && <span className="muted small"> (you)</span>}
                 </td>
-                <td>{c.phone}</td>
-                <td>{c.role_display}</td>
-                <td>
+                <td data-label="Mobile">{c.phone}</td>
+                <td data-label="Role">{c.role_display}</td>
+                <td data-label="Status">
                   <span className={`pill ${c.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {c.is_active ? 'Active' : 'Inactive'}
                   </span>
                 </td>
                 <td className="row-actions">
+                  {c.is_active && (
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        confirm({
+                          title:
+                            c.role === 'primary'
+                              ? `Make ${c.name || c.phone} a Secondary Controller?`
+                              : `Make ${c.name || c.phone} a Primary Controller?`,
+                          body:
+                            c.role === 'primary' ? (
+                              <p>
+                                They will no longer be able to allow write-offs, delivery
+                                corrections, farmer or pincode removals, or charge changes. They
+                                can still ask for them.
+                              </p>
+                            ) : (
+                              <>
+                                <p>
+                                  They will be able to allow write-offs, delivery corrections,
+                                  farmer and pincode removals, and charge changes. That includes
+                                  taking money out of the department's reports.
+                                </p>
+                                <p>Give this only to someone answerable for the money.</p>
+                              </>
+                            ),
+                          confirmLabel:
+                            c.role === 'primary' ? 'Make Secondary' : 'Make Primary',
+                          tone: c.role === 'primary' ? 'danger' : 'primary',
+                          onConfirm: () =>
+                            setRole.mutate({
+                              c,
+                              role: c.role === 'primary' ? 'secondary' : 'primary',
+                            }),
+                        })
+                      }
+                      disabled={setRole.isPending}
+                      title={
+                        c.role === 'primary'
+                          ? 'Step this person down to Secondary Controller'
+                          : 'Let this person allow write-offs and charge changes'
+                      }
+                    >
+                      {c.role === 'primary' ? 'Make Secondary' : 'Make Primary'}
+                    </button>
+                  )}
                   <button className="btn btn-ghost btn-sm" onClick={() => setResetting(c)}>
                     Reset password
                   </button>

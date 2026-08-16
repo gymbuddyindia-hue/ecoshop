@@ -160,3 +160,23 @@
   flex-direction: column;
   gap: 0.35rem;
 }
+
+/* One recorded payment in the history list. Cancelled ones stay visible: a
+   payment that appeared in the record and then vanished is exactly what an
+   audit is looking for. */
+.payout-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.payout-row:last-of-type {
+  border-bottom: 0;
+}
+.payout-cancelled {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--color-danger, #b3261e);
+}

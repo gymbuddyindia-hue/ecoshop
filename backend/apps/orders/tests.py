@@ -15,6 +15,7 @@ from apps.listings.models import Listing, ListingStatus
 
 from .models import (
     Address,
+    DeliveryDistanceBand,
     DeliveryStatus,
     Order,
     OrderItem,
@@ -1371,3 +1372,201 @@ class DistanceBandApiTests(OrderFixtureMixin, APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+
+
+class CheckoutQuoteTests(OrderFixtureMixin, APITestCase):
+    """What the customer is told before they commit.
+
+    The one property that matters: the quote and the bill agree. Everything
+    else here is about that being true in the cases where it used to not be.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.customer)
+
+    def _quote(self, items=None, method="delivery"):
+        return self.client.post(
+            reverse("orders:order-quote"),
+            {
+                "address": self.address.id,
+                "fulfilment_method": method,
+                "items": items or [
+                    {"listing": self.listing_a.id, "qty": "2"},
+                    {"listing": self.listing_b.id, "qty": "3"},
+                ],
+            },
+            format="json",
+        )
+
+    def test_the_quote_matches_what_the_order_is_actually_charged(self):
+        quoted = self._quote().data
+        placed = self.client.post(
+            reverse("orders:order-list"), self.checkout_payload(), format="json"
+        ).data
+        self.assertEqual(quoted["total"], placed["total"])
+        self.assertEqual(quoted["delivery_charge"], placed["delivery_charge"])
+        self.assertEqual(quoted["items_total"], placed["items_total"])
+
+    def test_it_matches_when_a_distance_charge_applies(self):
+        """The case the browser could never work out on its own."""
+        ServiceableArea.objects.filter(pincode="676301").update(
+            latitude="11.072100", longitude="76.085400"
+        )
+        far = ServiceableArea.objects.create(
+            pincode="676555", place_name="Far village", is_active=True,
+            latitude="11.300000", longitude="76.400000",
+        )
+        self.farmer_a.pickup_pincode = far.pincode
+        self.farmer_a.save(update_fields=["pickup_pincode"])
+        DeliveryDistanceBand.objects.create(
+            from_km=Decimal("0"), to_km=None,
+            minimum_order_value=Decimal("9999.00"), delivery_charge=Decimal("55.00"),
+        )
+
+        items = [{"listing": self.listing_a.id, "qty": "1"}]
+        quoted = self._quote(items=items).data
+        self.assertEqual(quoted["delivery_charge"], "55.00")
+        self.assertIsNotNone(quoted["sellers"][0]["distance_km"])
+
+        placed = self.client.post(
+            reverse("orders:order-list"),
+            self.checkout_payload(items=items),
+            format="json",
+        ).data
+        self.assertEqual(quoted["total"], placed["total"])
+
+    def test_each_seller_is_listed_with_their_own_trip(self):
+        data = self._quote().data
+        self.assertEqual(len(data["sellers"]), 2)
+        self.assertEqual(
+            sum(Decimal(s["delivery_charge"]) for s in data["sellers"]),
+            Decimal(data["delivery_charge"]),
+        )
+
+    def test_collecting_it_yourself_is_never_charged_delivery(self):
+        data = self._quote(method="pickup").data
+        self.assertEqual(data["delivery_charge"], "0.00")
+        self.assertEqual(data["total"], data["items_total"])
+
+    def test_an_unserviceable_pincode_is_refused(self):
+        ServiceableArea.objects.filter(pincode="676301").update(is_active=False)
+        resp = self._quote()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_it_quotes_nothing_for_somebody_elses_address(self):
+        self.client.force_authenticate(self.other_customer)
+        resp = self._quote()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_controller_cannot_quote(self):
+        """It reads a customer's cart and address, which is not their business."""
+        self.client.force_authenticate(self.primary)
+        resp = self._quote()
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_quoting_changes_nothing(self):
+        self.listing_a.refresh_from_db()
+        before = self.listing_a.stock_qty
+        self._quote()
+        self.listing_a.refresh_from_db()
+        self.assertEqual(self.listing_a.stock_qty, before)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_a_line_that_is_no_longer_on_sale_is_skipped_not_refused(self):
+        """A stale cart should not stop the customer seeing what the rest costs."""
+        self.listing_b.status = ListingStatus.PULLED
+        self.listing_b.save(update_fields=["status"])
+        data = self._quote().data
+        self.assertEqual(len(data["sellers"]), 1)
+        self.assertEqual(data["items_total"], "80.00")
+
+
+class CustomerCancelTests(OrderFixtureMixin, APITestCase):
+    """A customer calling off their own order before anyone has been told.
+
+    The window is deliberately narrow: only while the office has not approved
+    it, which is exactly while no farmer knows it exists. Without it every
+    mis-tap became a phone call and then a write-off, which needs the Primary
+    Controller.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.customer)
+        self.order = Order.objects.get(
+            pk=self.client.post(
+                reverse("orders:order-list"), self.checkout_payload(), format="json"
+            ).data["id"]
+        )
+
+    def _cancel(self, order=None):
+        return self.client.post(
+            reverse("orders:order-cancel", args=[(order or self.order).id])
+        )
+
+    def test_a_customer_cancels_their_own_unapproved_order(self):
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertTrue(self.order.is_void)
+
+    def test_the_produce_goes_back_on_sale(self):
+        self.listing_a.refresh_from_db()
+        after_order = self.listing_a.stock_qty
+        self._cancel()
+        self.listing_a.refresh_from_db()
+        self.assertEqual(self.listing_a.stock_qty, after_order + Decimal("2"))
+
+    def test_the_record_says_the_customer_called_it_off(self):
+        self._cancel()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.voided_by, self.customer)
+        self.assertIn("customer", self.order.void_reason.lower())
+
+    def test_the_fulfilments_are_cancelled(self):
+        self._cancel()
+        statuses = set(self.order.fulfilments.values_list("delivery_status", flat=True))
+        self.assertEqual(statuses, {DeliveryStatus.CANCELLED})
+
+    def test_it_stays_out_of_the_money_reports(self):
+        self._cancel()
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.counts_for_money)
+
+    def test_an_approved_order_can_no_longer_be_cancelled(self):
+        """A farmer may already have picked the produce, so it becomes the
+        office's decision."""
+        self.client.force_authenticate(self.primary)
+        self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.client.force_authenticate(self.customer)
+
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_void)
+
+    def test_a_customer_cannot_cancel_somebody_elses_order(self):
+        self.client.force_authenticate(self.other_customer)
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_void)
+
+    def test_cancelling_twice_is_refused(self):
+        self._cancel()
+        resp = self._cancel()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_no_approval_request_is_created(self):
+        """This is the point of it: the customer does not need the office."""
+        from apps.approvals.models import ApprovalRequest
+
+        self._cancel()
+        self.assertFalse(ApprovalRequest.objects.exists())
+
+    def test_a_cancelled_order_cannot_then_be_approved(self):
+        self._cancel()
+        self.client.force_authenticate(self.primary)
+        resp = self.client.post(reverse("orders:order-approve", args=[self.order.id]))
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)

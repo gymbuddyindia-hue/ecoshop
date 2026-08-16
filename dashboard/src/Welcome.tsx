@@ -14,6 +14,9 @@ export function Welcome() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Phones get borrowed here. Saying so shortens the session to a few hours,
+  // so a forgotten sign-out stops mattering by the evening.
+  const [sharedDevice, setSharedDevice] = useState(false)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -23,7 +26,7 @@ export function Welcome() {
       if (mode === 'signup') {
         await apiSignup(phone.trim(), name.trim(), password)
       }
-      await login(phone.trim(), password)
+      await login(phone.trim(), password, sharedDevice)
       // On success the app re-routes by role automatically.
     } catch (err) {
       setError(err instanceof ApiError ? err.message : mode === 'signup' ? 'Could not create the account.' : 'Could not sign in.')
@@ -72,6 +75,22 @@ export function Welcome() {
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             required
           />
+        </label>
+
+        <label className="shared-device">
+          <input
+            type="checkbox"
+            checked={sharedDevice}
+            onChange={(e) => setSharedDevice(e.target.checked)}
+          />
+          <span>
+            This phone is not mine
+            <span className="shared-device-hint">
+              {sharedDevice
+                ? 'You will be signed out after a few hours. Use Sign out when you finish.'
+                : 'Tick this on a borrowed phone. Otherwise you stay signed in for a month.'}
+            </span>
+          </span>
         </label>
 
         {error && <p className="error-text">{error}</p>}

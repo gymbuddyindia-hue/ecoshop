@@ -47,6 +47,9 @@ export function Cart() {
               <div className="cart-line" key={listing.id}>
                 <div className="grow">
                   <strong>{listing.item_name}</strong>
+                  {listing.item_name_ml && (
+                    <div className="ml muted">{listing.item_name_ml}</div>
+                  )}
                   <div className="muted">
                     ₹{listing.approved_price ?? listing.proposed_price} / {listing.unit_name}
                   </div>

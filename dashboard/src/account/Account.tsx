@@ -40,6 +40,11 @@ export function Account() {
           <p className="muted small">
             You will need your mobile number and password to sign back in.
           </p>
+          <p className="muted small">
+            <strong>Using someone else's phone?</strong> Always sign out before you give it back.
+            Otherwise this app stays open on their phone and they can see your orders and place
+            new ones as you. Next time, tick "This phone is not mine" when you sign in.
+          </p>
           <SignOutButton className="btn btn-ghost" />
         </section>
       </main>

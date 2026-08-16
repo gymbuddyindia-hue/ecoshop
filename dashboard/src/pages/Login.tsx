@@ -9,13 +9,16 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // The office computer is shared by definition, and a dashboard left signed in
+  // can write off an order. Ticking this ends the session in a few hours.
+  const [sharedDevice, setSharedDevice] = useState(false)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
     setBusy(true)
     try {
-      await login(phone.trim(), password)
+      await login(phone.trim(), password, sharedDevice)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in.')
     } finally {
@@ -66,6 +69,22 @@ export function Login() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+          </label>
+
+          <label className="shared-device">
+            <input
+              type="checkbox"
+              checked={sharedDevice}
+              onChange={(e) => setSharedDevice(e.target.checked)}
+            />
+            <span>
+              This is a shared computer
+              <span className="shared-device-hint">
+                {sharedDevice
+                  ? 'You will be signed out after a few hours. Still use Sign out when you leave.'
+                  : 'Tick this on a machine other people use. Otherwise you stay signed in for a month.'}
+              </span>
+            </span>
           </label>
 
           {error && <div className="login-error">{error}</div>}

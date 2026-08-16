@@ -47,13 +47,17 @@ from .serializers import (
     DeliveryDistanceBandSerializer,
     DepartmentUpiSerializer,
     OrderSerializer,
+    QuoteResultSerializer,
+    QuoteSerializer,
     SellerFulfilmentSerializer,
     ServiceableAreaSerializer,
     UndoDeliverySerializer,
     VoidOrderSerializer,
 )
 from .services import (
+    cancel_own_order,
     create_order,
+    quote_order,
     release_order_to_sellers,
     void_order,
 )
@@ -355,7 +359,15 @@ class OrderViewSet(
     def get_permissions(self):
         # Customers and farmers place orders; payment confirmation is
         # controller-only; viewing is own-orders or controller-all.
-        if self.action == "create":
+        # Quoting is part of buying, so it is limited to the people who can buy.
+        # It reads someone's cart and address, which is not a controller's
+        # business, and answering it for anyone signed in would let any account
+        # probe the delivery pricing against any pincode.
+        # Buying, and the three things only a buyer does. Cancelling is theirs
+        # because it is their own order and nobody else has been told about it
+        # yet; the office's equivalent is void, which is a different decision
+        # with a different name and a different guard.
+        if self.action in {"create", "quote", "cancel"}:
             return [CanPlaceOrders()]
         if self.action in CONTROLLER_ORDER_ACTIONS:
             return [IsController()]
@@ -380,6 +392,26 @@ class OrderViewSet(
             # never blur together: this list is only ever their own shopping.
             return qs.filter(customer=user)
         return qs.none()
+
+    @action(detail=False, methods=["post"])
+    def quote(self, request):
+        """What this cart would cost, delivery included, before committing.
+
+        Read-only. It exists so the checkout screen can show a total that is
+        actually the total: the delivery charge on a farmer's produce depends
+        on how far that farmer is from the customer, which only the server
+        knows, and a screen that leaves it out sends someone to the door
+        expecting to pay less than they owe.
+        """
+        serializer = QuoteSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        quote = quote_order(
+            customer=request.user,
+            address=serializer.validated_data["address"],
+            items=serializer.validated_data["items"],
+            fulfilment_method=serializer.validated_data["fulfilment_method"],
+        )
+        return Response(QuoteResultSerializer(quote).data)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -412,6 +444,19 @@ class OrderViewSet(
         # which leaves the copy prefetched by get_object() holding the old
         # statuses; serializing that would answer "still needs approval" to the
         # controller who just approved it.
+        fresh = self.get_queryset().get(pk=order.pk)
+        return Response(OrderSerializer(fresh).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        """A customer calling off their own order before the office approves it.
+
+        Their own order only, and only while no seller has been told. After
+        that it is the office's decision, because a farmer may already have
+        picked the produce.
+        """
+        order = self.get_object()
+        cancel_own_order(order, customer=request.user)
         fresh = self.get_queryset().get(pk=order.pk)
         return Response(OrderSerializer(fresh).data)
 

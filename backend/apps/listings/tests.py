@@ -696,3 +696,43 @@ class ShopFeedTests(ListingFixtureMixin, APITestCase):
         shop = self._ids(self.client.get(reverse("listings:listing-list"), {"shop": "1"}))
         self.assertEqual(plain, shop)
         self.assertEqual(shop, {self.mine.id, self.theirs.id})
+
+
+class MalayalamNameTests(APITestCase):
+    """The Malayalam name reaches the shop.
+
+    The office types it into the catalogue and most people buying here read it
+    first, so leaving it out of the listing payload meant they had to work out
+    the English name from a photograph.
+    """
+
+    def setUp(self):
+        self.controller = User.objects.create_user(
+            phone="9000000001", role=Role.PRIMARY_CONTROLLER, password="pass12"
+        )
+        self.customer = User.objects.create_customer(
+            phone="9000000004", password="pass12"
+        )
+        self.unit = Unit.objects.create(name="Kg", created_by=self.controller)
+        item = CatalogueItem.objects.create(
+            section=Section.objects.get(slug="fruits-vegetables"),
+            name_en="Amaranthus", name_ml="ചീര",
+            default_unit=self.unit, created_by=self.controller,
+        )
+        self.listing = Listing.objects.create(
+            catalogue_item=item, seller=self.controller, unit=self.unit,
+            proposed_price=Decimal("30.00"), approved_price=Decimal("30.00"),
+            stock_qty=Decimal("10"), status=ListingStatus.LIVE,
+        )
+
+    def test_a_shopper_is_given_the_malayalam_name(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("listings:listing-list") + "?shop=1")
+        row = next(r for r in resp.data["results"] if r["id"] == self.listing.id)
+        self.assertEqual(row["item_name"], "Amaranthus")
+        self.assertEqual(row["item_name_ml"], "ചീര")
+
+    def test_the_detail_page_carries_it_too(self):
+        self.client.force_authenticate(self.customer)
+        resp = self.client.get(reverse("listings:listing-detail", args=[self.listing.id]))
+        self.assertEqual(resp.data["item_name_ml"], "ചീര")
