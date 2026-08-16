@@ -20,6 +20,12 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
+from apps.approvals.gate import (
+    ApprovalAction,
+    GuardedAction,
+    needs_primary_approval,
+    record_done,
+)
 from apps.orders.models import OrderItem
 
 from .exports import build_inventory_workbook
@@ -44,6 +50,7 @@ CONTROLLER_ACTIONS = {
     # locked to the same people as the page it comes from.
     "inventory_excel",
     "delivery_options",
+    "destroy",
     "pending_photos",
     "approve_photo",
     "reject_photo",
@@ -95,7 +102,10 @@ class ListingPermission(BasePermission):
 
 class ListingViewSet(viewsets.ModelViewSet):
     permission_classes = [ListingPermission]
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    # Delete exists only for a listing nobody has bought: a farmer's mistake,
+    # entered twice or against the wrong item. See destroy() for why anything
+    # that has sold cannot go.
+    http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
 
     def get_serializer_class(self):
         if self.action in {"create", "update", "partial_update"}:
@@ -232,6 +242,47 @@ class ListingViewSet(viewsets.ModelViewSet):
         return Response(
             ListingSerializer(listing, context=self.get_serializer_context()).data
         )
+
+    def destroy(self, request, *args, **kwargs):
+        """Remove a listing entered by mistake.
+
+        Only one that has never sold. A listing that has is referenced by order
+        items and by immutable ledger rows, so deleting it would blow a hole in
+        the order history and the payout sheet, which is the exact thing the
+        ledger exists to prevent. Those are pulled from sale instead, which is
+        already how the office takes produce down.
+
+        Deleting is not reversible, so it needs the Primary Controller.
+        """
+        listing = self.get_object()
+        label = (
+            f"{listing.catalogue_item.name_en} from "
+            f"{listing.seller.name or listing.seller.phone}"
+        )
+
+        if listing.order_items.exists():
+            return Response(
+                {
+                    "detail": (
+                        "This listing has been sold, so it is part of a real "
+                        "order and cannot be deleted. Pull it from sale instead."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        guarded = GuardedAction(
+            action=ApprovalAction.LISTING_DELETE,
+            target_id=listing.pk,
+            target_label=label,
+            summary=f"Delete the listing {label}. Nothing has been sold from it.",
+        )
+        if (blocked := needs_primary_approval(request, guarded)) is not None:
+            return blocked
+
+        listing.delete()
+        record_done(request, guarded)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="delivery-options")
     def delivery_options(self, request, pk=None):

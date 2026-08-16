@@ -18,6 +18,8 @@ import {
 import { Modal } from '../components/Modal'
 import './listings.css'
 import { SearchField, matchesSearch } from '../components/SearchField'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 
 const MAX_PHOTOS = 5
 
@@ -41,6 +43,7 @@ function pendingPhotoCount(l: Listing): number {
 export function Listings() {
   const { user } = useAuth()
   const qc = useQueryClient()
+  const [sentForApproval, setSentForApproval] = useState('')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
   const [editingOptions, setEditingOptions] = useState<Listing | null>(null)
@@ -73,6 +76,22 @@ export function Listings() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['listings'] })
 
   const confirm = useConfirm()
+  const [problem, setProblem] = useState('')
+
+  // Deleting a listing entered by mistake. The server refuses one that has
+  // sold, and says why, so that message is shown rather than swallowed.
+  const removeListing = useMutation({
+    mutationFn: (l: Listing) =>
+      api(`/api/listings/${l.id}/`, { method: 'DELETE' }),
+    onSuccess: (result) => {
+      setProblem('')
+      setSentForApproval(filedForApproval(result) ?? '')
+      refresh()
+    },
+    onError: (e) =>
+      setProblem(e instanceof ApiError ? e.message : 'Could not delete that listing.'),
+  })
+
   const reject = useMutation({
     mutationFn: (l: Listing) => api(`/api/listings/${l.id}/reject/`, { method: 'POST' }),
     onSuccess: refresh,
@@ -97,6 +116,11 @@ export function Listings() {
           </button>
         </div>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
+      {problem && <div className="login-error">{problem}</div>}
 
       <SearchField
         value={search}
@@ -238,6 +262,37 @@ export function Listings() {
                       </button>
                     </>
                   )}
+                  {/* Only offered where it is actually possible. A listing that
+                      has sold is part of a real order and of the ledger, and
+                      the server refuses; showing the button anyway would just
+                      teach the office that it sometimes fails. */}
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      confirm({
+                        title: `Delete the listing for ${l.item_name}?`,
+                        body: (
+                          <>
+                            <p>
+                              For a listing entered by mistake. It disappears completely, unlike
+                              Pull, which keeps it on the record and out of the shop.
+                            </p>
+                            <p>
+                              A listing that has ever been bought cannot be deleted, because it is
+                              part of a real order. Only the Primary Controller can allow this.
+                            </p>
+                          </>
+                        ),
+                        confirmLabel: 'Delete listing',
+                        tone: 'danger',
+                        onConfirm: () => removeListing.mutate(l),
+                      })
+                    }
+                    disabled={removeListing.isPending}
+                    title="Remove a listing entered by mistake"
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}

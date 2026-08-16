@@ -174,6 +174,109 @@ def _cancel_payout(approval: ApprovalRequest, actor: User) -> str:
     return f"Payment of Rs {payout.amount} to {who} struck out. They are owed it again."
 
 
+# --- Listings -------------------------------------------------------------
+
+# What a farmer or controller may correct on their own account, and what an
+# office edit may set on a farmer's. The phone is here on purpose: it is the
+# farmer's login, so changing it is a real thing the office sometimes has to do,
+# and it is guarded rather than forbidden.
+FARMER_FIELDS = ("name", "phone", "pickup_address", "pickup_pincode")
+CATALOGUE_FIELDS = ("name_en", "name_ml", "section", "default_unit", "is_active")
+
+
+def _delete_listing(approval: ApprovalRequest, actor: User) -> str:
+    from apps.listings.models import Listing
+
+    listing = _get(Listing, approval.target_id, "This listing is already gone.")
+    label = f"{listing.catalogue_item.name_en} from {listing.seller.name or listing.seller.phone}"
+    if listing.order_items.exists():
+        raise ValidationError(
+            "This listing has been sold, so it is part of a real order and "
+            "cannot be deleted. Pull it from sale instead."
+        )
+    listing.delete()
+    return f"Listing removed: {label}."
+
+
+def _update_catalogue(approval: ApprovalRequest, actor: User) -> str:
+    from apps.catalogue.models import CatalogueItem, Section, Unit
+
+    item = _get(CatalogueItem, approval.target_id, "This item no longer exists.")
+    payload = approval.payload
+    for field in CATALOGUE_FIELDS:
+        if field not in payload:
+            continue
+        value = payload[field]
+        if field == "section":
+            value = _get(Section, value, "That section no longer exists.")
+        elif field == "default_unit":
+            value = _get(Unit, value, "That unit no longer exists.")
+        elif field == "is_active":
+            value = bool(value)
+        setattr(item, field, value)
+    item.save()
+    return f"Catalogue item updated: {item.name_en}."
+
+
+def _delete_catalogue(approval: ApprovalRequest, actor: User) -> str:
+    from apps.catalogue.models import CatalogueItem
+
+    item = _get(CatalogueItem, approval.target_id, "This item is already gone.")
+    name = item.name_en
+    if item.listings.exists():
+        # Deleting it would break every listing and every past order that named
+        # it. Hidden instead, which stops it being listed again while leaving
+        # the history readable.
+        item.is_active = False
+        item.save(update_fields=["is_active"])
+        return (
+            f"'{name}' has been sold before, so it is hidden rather than deleted. "
+            "It can no longer be listed, and past orders still read correctly."
+        )
+    item.delete()
+    return f"Catalogue item removed: {name}."
+
+
+def _update_farmer(approval: ApprovalRequest, actor: User) -> str:
+    from apps.accounts.sessions import revoke_all_sessions
+
+    farmer = _get(User, approval.target_id, "This farmer no longer exists.")
+    if farmer.role != Role.FARMER:
+        raise ValidationError("This account is not a farmer.")
+
+    payload = approval.payload
+    changed = []
+    phone_changed = False
+    for field in FARMER_FIELDS:
+        if field not in payload:
+            continue
+        value = payload[field]
+        if field == "phone":
+            value = str(value).strip()
+            if value != farmer.phone:
+                if User.objects.filter(phone=value).exclude(pk=farmer.pk).exists():
+                    raise ValidationError("That mobile number is already registered.")
+                phone_changed = True
+        setattr(farmer, field, value)
+        changed.append(field)
+
+    if not changed:
+        raise ValidationError("This request carries nothing to change.")
+    farmer.save(update_fields=changed)
+
+    who = farmer.name or farmer.phone
+    if phone_changed:
+        # Their login just changed. Leaving the old session alive would let them
+        # keep working while believing the old number still signs them in, and
+        # they would only find out at the worst moment.
+        revoke_all_sessions(farmer)
+        return (
+            f"{who} updated. Their mobile number changed, so they have been "
+            "signed out and must sign in with the new number."
+        )
+    return f"{who} updated."
+
+
 EXECUTORS = {
     ApprovalAction.ORDER_VOID: _void_order,
     ApprovalAction.ORDER_UNDO_DELIVERY: _undo_delivery,
@@ -184,6 +287,10 @@ EXECUTORS = {
     ApprovalAction.BAND_UPDATE: _update_band,
     ApprovalAction.BAND_DELETE: _delete_band,
     ApprovalAction.PAYOUT_CANCEL: _cancel_payout,
+    ApprovalAction.LISTING_DELETE: _delete_listing,
+    ApprovalAction.CATALOGUE_UPDATE: _update_catalogue,
+    ApprovalAction.CATALOGUE_DELETE: _delete_catalogue,
+    ApprovalAction.FARMER_UPDATE: _update_farmer,
 }
 
 

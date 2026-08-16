@@ -139,6 +139,94 @@ ON_A_PHONE = [
     ),
 ]
 
+RECEIVING = [
+    ("Heading 3", "Say how each listing can be received"),
+    (
+        "Normal",
+        "Every listing carries three switches, set by you: collect from the "
+        "farmer, collect from the Eco-Shop, and delivered to the customer. Tick "
+        "any one, any two, or all three. A customer is only offered what you "
+        "have ticked, and a listing with none ticked cannot be bought and is "
+        "kept out of the shop, because an order for it could not be fulfilled. "
+        "You set them when you approve a listing and can change them at any "
+        "time from the Receiving column on the Listings page.",
+    ),
+    (
+        "Normal",
+        "This exists because availability is not the same for every farmer every "
+        "week. A farmer who cannot get to town can still sell if buyers come to "
+        "the farm. Some office stock has to be collected. Most produce allows "
+        "more than one.",
+    ),
+    (
+        "List Bullet",
+        "Collecting is never charged. Nobody is travelling for the customer, so "
+        "there is no delivery charge and the pincode does not have to be one you "
+        "deliver to. Somebody outside your delivery areas can still collect.",
+    ),
+    (
+        "List Bullet",
+        "Only delivery is charged. The department's own stock is charged by the "
+        "customer's pincode. A farmer's produce is charged by how far that "
+        "farmer is from the customer.",
+    ),
+    (
+        "Normal",
+        "A customer choosing to collect from the farmer is given that farmer's "
+        "address and mobile number, but only once you approve the order. Tell "
+        "your farmers before you tick that box for them.",
+    ),
+    (
+        "Normal",
+        "When produce is being collected, mark it Ready to collect when it "
+        "actually is, then Handed over when the customer takes it. The farmer "
+        "does this from their phone for farm collections; you do it from the "
+        "Orders page for office collections. Without that step a customer has no "
+        "way of knowing whether the journey is worth making.",
+    ),
+]
+
+DELETING = [
+    ("Heading 3", "Removing listings and catalogue items"),
+    (
+        "Normal",
+        "On the Listings page, Delete removes produce a farmer entered by "
+        "mistake. It disappears completely, unlike Pull, which keeps it on the "
+        "record and only takes it out of the shop. A listing that has ever been "
+        "bought cannot be deleted by anyone: it is part of a real order and of "
+        "the money record, and removing it would leave a hole in the payout "
+        "sheet that nobody could explain. Pull those instead.",
+    ),
+    (
+        "Normal",
+        "On the Catalogue page, Edit corrects an item's English name, Malayalam "
+        "name, section or unit. That name appears on every listing and on every "
+        "past order of it, so a rename changes what those orders look like they "
+        "were for. Remove takes an item out of use: one nobody has ever listed "
+        "is deleted, and one that has been listed is hidden instead, so past "
+        "orders still say what they were for.",
+    ),
+    (
+        "Normal",
+        "All of these need the Primary Controller, and a farmer's details are "
+        "the same. Changing a farmer's mobile number changes how they sign in: "
+        "they are signed out of their phone straight away and the old number "
+        "stops working, so ring them and tell them the new number before saving "
+        "it.",
+    ),
+]
+
+SEARCHING = [
+    (
+        "Normal",
+        "Every list worth searching now has a search box that filters as you "
+        "type: listings, farmers, customers, delivery areas, the shop, and a "
+        "farmer's own produce and deliveries. Every word has to appear "
+        "somewhere in the row, in any field, so typing a farmer's name and an "
+        "item finds that farmer's item. Malayalam names are searched too.",
+    ),
+]
+
 INVENTORY = [
     ("Heading 3", "See the stock, and put it into Excel"),
     (
@@ -371,6 +459,30 @@ def main() -> int:
         blocks=ON_A_PHONE,
     ):
         changes.append("using the dashboard on a phone")
+
+    if add_section(
+        document,
+        before="Set the department UPI",
+        heading="Say how each listing can be received",
+        blocks=RECEIVING,
+    ):
+        changes.append("per-listing delivery options")
+
+    if add_section(
+        document,
+        before="Set the department UPI",
+        heading="Removing listings and catalogue items",
+        blocks=DELETING,
+    ):
+        changes.append("deleting listings and catalogue items")
+
+    if append_to(
+        document,
+        after="On a computer or on your phone",
+        blocks=SEARCHING,
+        marker="Every list worth searching now has a search box",
+    ):
+        changes.append("the search boxes")
 
     if add_section(
         document,

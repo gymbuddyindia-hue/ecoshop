@@ -98,8 +98,12 @@ class FarmerWriteSerializer(serializers.Serializer):
         )
 
     def update(self, instance: User, validated_data) -> User:
-        # Phone and password are not changed here (reset has its own endpoint).
+        # The password is not changed here (reset has its own endpoint). The
+        # mobile number can be, because the office genuinely has to correct one
+        # sometimes, and it is guarded by the Primary Controller in the view.
         instance.name = validated_data.get("name", instance.name)
+        if "phone" in validated_data:
+            instance.phone = validated_data["phone"]
         if "is_active" in validated_data:
             instance.is_active = validated_data["is_active"]
         if "is_test_account" in validated_data:
@@ -109,7 +113,7 @@ class FarmerWriteSerializer(serializers.Serializer):
                 setattr(instance, field, validated_data[field])
         instance.save(
             update_fields=[
-                "name", "is_active", "is_test_account",
+                "name", "phone", "is_active", "is_test_account",
                 "pickup_address", "pickup_pincode",
             ]
         )

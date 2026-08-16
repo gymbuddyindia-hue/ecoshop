@@ -100,7 +100,7 @@ export function Farmers() {
                 </td>
                 <td className="row-actions">
                   <button className="btn btn-ghost btn-sm" onClick={() => setEditing(f)}>
-                    Pickup address
+                    Edit
                   </button>
                   <button className="btn btn-ghost btn-sm" onClick={() => setResetting(f)}>
                     Reset password
@@ -154,10 +154,13 @@ export function Farmers() {
         <ResetPasswordModal farmer={resetting} onClose={() => setResetting(null)} />
       )}
       {editing && (
-        <PickupAddressModal
+        <EditFarmerModal
           farmer={editing}
           onClose={() => setEditing(null)}
-          onDone={refresh}
+          onDone={(result) => {
+            setSentForApproval(filedForApproval(result) ?? '')
+            refresh()
+          }}
         />
       )}
     </div>
@@ -315,15 +318,17 @@ function ResetPasswordModal({ farmer, onClose }: { farmer: Farmer; onClose: () =
 }
 
 
-function PickupAddressModal({
+function EditFarmerModal({
   farmer,
   onClose,
   onDone,
 }: {
   farmer: Farmer
   onClose: () => void
-  onDone: () => void
+  onDone: (result: unknown) => void
 }) {
+  const [name, setName] = useState(farmer.name ?? '')
+  const [phone, setPhone] = useState(farmer.phone ?? '')
   const [address, setAddress] = useState(farmer.pickup_address ?? '')
   const [pincode, setPincode] = useState(farmer.pickup_pincode ?? '')
 
@@ -331,21 +336,58 @@ function PickupAddressModal({
     mutationFn: () =>
       api(`/api/farmers/${farmer.id}/`, {
         method: 'PATCH',
-        body: { pickup_address: address, pickup_pincode: pincode },
+        body: {
+          name: name.trim(),
+          phone: phone.trim(),
+          pickup_address: address,
+          pickup_pincode: pincode,
+        },
       }),
-    onSuccess: () => {
-      onDone()
+    onSuccess: (result) => {
+      onDone(result)
       onClose()
     },
   })
   const errorMsg = save.error instanceof ApiError ? save.error.message : ''
+  const phoneChanged = phone.trim() !== (farmer.phone ?? '')
 
   return (
-    <Modal title={`Pickup address: ${farmer.name || farmer.phone}`} onClose={onClose}>
+    <Modal title={`Edit ${farmer.name || farmer.phone}`} onClose={onClose}>
+      <label className="field">
+        <span>Name</span>
+        <input
+          className="input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+      </label>
+
+      <label className="field">
+        <span>Mobile number</span>
+        <input
+          className="input"
+          inputMode="numeric"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </label>
+
+      {/* The mobile number is the farmer's login. Changing it is sometimes
+          genuinely necessary, and it must never be done without knowing what
+          it does to them. */}
+      {phoneChanged && (
+        <p className="void-warning">
+          This is how {farmer.name || 'this farmer'} signs in. Changing it signs them out of their
+          phone at once, and the old number will no longer work. Ring them and tell them the new
+          number before you save this, or they will be locked out with no way to ask.
+        </p>
+      )}
+
+      <h3 className="modal-subhead">Where they collect from</h3>
       <p className="muted">
-        Where this farmer collects produce from. Delivery on what they sell is charged by how far
-        this is from the customer. Leave it blank and their produce is charged the customer's
-        pincode terms instead.
+        Delivery on what they sell is charged by how far this is from the customer. Leave it blank
+        and their produce is charged the customer's pincode terms instead.
       </p>
 
       <label className="field">
@@ -355,7 +397,6 @@ function PickupAddressModal({
           value={address}
           onChange={(e) => setAddress(e.target.value)}
           placeholder="House name, road"
-          autoFocus
         />
       </label>
 
@@ -375,6 +416,11 @@ function PickupAddressModal({
         there is nothing to measure the distance from and the old terms apply.
       </p>
 
+      <p className="muted">
+        Only the Primary Controller can change a farmer's details. If you are not them, this is
+        sent to them and nothing changes until they allow it.
+      </p>
+
       {errorMsg && <div className="login-error">{errorMsg}</div>}
 
       <div className="modal-actions">
@@ -382,9 +428,10 @@ function PickupAddressModal({
           Cancel
         </button>
         <button className="btn btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
+          {save.isPending ? 'Saving…' : 'Save changes'}
         </button>
       </div>
     </Modal>
   )
 }
+

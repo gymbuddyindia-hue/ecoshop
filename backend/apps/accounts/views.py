@@ -53,6 +53,43 @@ LOCKOUT_MAX_FAILURES = 5
 LOCKOUT_SECONDS = 15 * 60
 
 
+# What counts as "a farmer's details" for the purposes of needing the Primary
+# Controller. is_test_account is left out on purpose: it only decides whether an
+# account's orders reach the money reports, it is reversible, and the office
+# flips it while trying the app out.
+FARMER_DETAIL_FIELDS = ("name", "phone", "pickup_address", "pickup_pincode")
+
+
+def _farmer_detail_changes(farmer, validated: dict) -> dict:
+    """The detail fields this edit actually changes, if any."""
+    return {
+        field: validated[field]
+        for field in FARMER_DETAIL_FIELDS
+        if field in validated and validated[field] != getattr(farmer, field)
+    }
+
+
+def _describe_farmer_changes(farmer, changes: dict) -> str:
+    """One sentence for the approvals queue, leading with the serious part."""
+    who = farmer.name or farmer.phone
+    parts = []
+    if "phone" in changes:
+        parts.append(
+            f"mobile number from {farmer.phone} to {changes['phone']}, which is "
+            "their login, so they will be signed out and must use the new number"
+        )
+    if "name" in changes:
+        parts.append(f"name to '{changes['name']}'")
+    if "pickup_address" in changes:
+        parts.append(f"pickup address to '{changes['pickup_address']}'")
+    if "pickup_pincode" in changes:
+        parts.append(
+            f"pickup pincode to {changes['pickup_pincode']}, which changes what "
+            "delivery costs on their produce"
+        )
+    return f"Change {who}: " + "; ".join(parts) + "."
+
+
 def _reads_as_false(value) -> bool:
     """Whether a request field means "off".
 
@@ -173,11 +210,41 @@ class FarmerViewSet(
 
     def update(self, request, *args, **kwargs):
         farmer = self.get_object()
-        removing = _reads_as_false(request.data.get("is_active")) and farmer.is_active
-        if not removing:
-            return super().update(request, *args, **kwargs)
-
         who = farmer.name or farmer.phone
+        removing = _reads_as_false(request.data.get("is_active")) and farmer.is_active
+
+        if not removing:
+            # Correcting a farmer's details. Their name is on every order and
+            # their mobile number IS their login, so this is not a free edit:
+            # it needs the Primary Controller like every other change that
+            # rewrites a record.
+            serializer = self.get_serializer(
+                farmer, data=request.data, partial=kwargs.get("partial", False)
+            )
+            serializer.is_valid(raise_exception=True)
+            changes = _farmer_detail_changes(farmer, serializer.validated_data)
+            if not changes:
+                return super().update(request, *args, **kwargs)
+
+            guarded = GuardedAction(
+                action=ApprovalAction.FARMER_UPDATE,
+                target_id=farmer.pk,
+                target_label=who,
+                summary=_describe_farmer_changes(farmer, changes),
+                payload=changes,
+            )
+            if (blocked := needs_primary_approval(request, guarded)) is not None:
+                return blocked
+
+            self.perform_update(serializer)
+            if "phone" in changes:
+                # Their login just changed. Leaving the old session alive lets
+                # them keep working while believing the old number still signs
+                # them in, and they find out at the worst possible moment.
+                revoke_all_sessions(farmer)
+            record_done(request, guarded)
+            return Response(FarmerSerializer(farmer).data)
+
         guarded = GuardedAction(
             action=ApprovalAction.FARMER_DEACTIVATE,
             target_id=farmer.pk,

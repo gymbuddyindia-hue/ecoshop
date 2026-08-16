@@ -158,7 +158,9 @@ class CatalogueItemDeletionTests(CatalogueFixtureMixin, APITestCase):
         resp = self.client.delete(self._url())
         self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
 
-    def test_listed_item_is_refused_with_a_readable_reason(self):
+    def test_a_listed_item_is_hidden_rather_than_deleted(self):
+        """Listings reference it and orders reference those listings, so it is
+        kept and taken out of use instead of leaving a hole in the history."""
         Listing.objects.create(
             catalogue_item=self.item, seller=self.farmer, unit=self.unit,
             proposed_price=Decimal("40.00"), stock_qty=Decimal("10"),
@@ -166,6 +168,9 @@ class CatalogueItemDeletionTests(CatalogueFixtureMixin, APITestCase):
         )
         self.client.force_authenticate(self.primary)
         resp = self.client.delete(self._url())
-        self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
-        self.assertIn("cannot be deleted", resp.data["detail"])
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("hidden", resp.data["detail"])
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.is_active)
         self.assertTrue(CatalogueItem.objects.filter(pk=self.item.pk).exists())

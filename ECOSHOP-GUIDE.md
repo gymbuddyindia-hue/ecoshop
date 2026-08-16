@@ -246,10 +246,18 @@ your price and is not attributed to any farmer, so no farmer share is owed on it
 
 **Farmers** page.
 
+- **Search**: type any part of a name, mobile number or pickup place. The list
+  narrows as you type.
 - **Add a farmer**: name, mobile number, and a password you choose for them.
   Tell them both. They sign in with the mobile number, not a username.
-- **Pickup address**: where this farmer collects produce from. This decides the
-  delivery charge on what they sell (Part 6). Set it for every farmer.
+- **Edit**: name, mobile number and pickup address. The pickup address decides
+  the delivery charge on what they sell (Part 6), so set it for every farmer.
+  Only the Primary Controller can allow a change.
+
+  **Changing a mobile number changes how that farmer signs in.** They are
+  signed out of their phone straight away and the old number stops working.
+  Ring them and tell them the new number before you save it, or they are locked
+  out with no way to ask.
 - **Deactivate**: a farmer is never deleted, only deactivated, so their past
   listings and orders survive. Only the Primary Controller can allow this. When
   it happens the farmer is signed out of their phone and all their produce is
@@ -297,6 +305,70 @@ distance, for produce sold by farmers. See Part 6.
 
 Every change here changes what a customer pays, so all of them need the Primary
 Controller.
+
+### Say how each listing can be received
+
+Every listing carries three switches, set by you, and a customer is only offered
+what you have ticked:
+
+| Option | What it means |
+|---|---|
+| Collect from the farmer | The customer goes to the farm |
+| Collect from the Eco-Shop | The customer comes to the office |
+| Delivered to the customer | Brought to their address |
+
+Tick any one, any two, or all three. **A listing with none ticked cannot be
+bought and is kept out of the shop**, because an order for it could not be
+fulfilled. You set them when you approve a listing, and you can change them at
+any time from the **Receiving** column on the Listings page.
+
+This exists because availability is not the same for every farmer every week. A
+farmer who cannot get to town can still sell if buyers come to the farm. Some
+office stock has to be collected. Most produce allows more than one.
+
+Two things follow from it:
+
+- **Collecting is never charged.** Nobody is travelling for the customer, so
+  there is no delivery charge and the pincode does not have to be one you
+  deliver to. Somebody outside your delivery areas can still collect.
+- **Only delivery is charged.** The department's own stock is charged by the
+  customer's pincode. A farmer's produce is charged by how far that farmer is
+  from the customer. See Part 6.
+
+A customer choosing "collect from the farmer" is given that farmer's address and
+mobile number, **but only once you approve the order**. Tell your farmers before
+you tick that box for them.
+
+When produce is being collected, mark it **Ready to collect** when it is
+actually there, then **Handed over** when the customer takes it. The farmer does
+this from their phone for farm collections; you do it from the Orders page for
+office collections. Without that step a customer has no way of knowing whether
+the journey is worth making.
+
+### Remove a listing entered by mistake
+
+**Listings** page, **Delete**. For produce a farmer entered twice, or against
+the wrong item. It disappears completely, unlike **Pull**, which keeps it on the
+record and only takes it out of the shop.
+
+**A listing that has ever been bought cannot be deleted**, by anyone. It is part
+of a real order and of the money record, and removing it would leave a hole in
+the payout sheet that nobody could explain. Pull those instead.
+
+Only the Primary Controller can allow a deletion.
+
+### Change or remove a catalogue item
+
+**Catalogue** page.
+
+- **Edit** corrects the English name, the Malayalam name, the section or the
+  unit. The name appears on every listing and on every past order of that item,
+  so a rename changes what those orders look like they were for.
+- **Remove** takes it out of use. An item nobody has ever listed is deleted. One
+  that has been listed is **hidden** instead: farmers can no longer list it, and
+  past orders still say what they were for.
+
+Both need the Primary Controller.
 
 ### Set the department UPI
 
@@ -402,11 +474,30 @@ nothing is on sale and no customer can see it.
 
 You can only list in the categories farmers are allowed to sell in.
 
+## Finding your own listings
+
+**Listings** has two tabs. **On sale and waiting** is today's work. **Refused and
+withdrawn** holds the ones the office turned down or took off sale, kept so you
+can see what happened, but out of the way. Type in the search box to find one by
+name.
+
 ## When you have an order
 
 You will get a notification saying you have a new order. It tells you what to
 prepare, not what the order came to, because the total may include other
 farmers' produce and that is not your business.
+
+Each order says how it reaches the customer:
+
+- **Delivered**: press **Start delivery** when you set off, then **Mark
+  delivered** when it is handed over.
+- **Collected from you**: keep it aside, press **Ready to collect** when it
+  actually is, then **Handed over** when they come. The customer is given your
+  address and mobile number for these, so expect a call.
+
+The office decides which of these applies to each of your listings. If you
+cannot get out to deliver this week, ring them and they will set your produce to
+collection only rather than taking it off sale.
 
 The order appears in **Deliver**. It shows you the customer's name, phone number
 and address: enough to deliver, and nothing more.
@@ -458,14 +549,26 @@ left signed in as you can see your orders and place new ones in your name.
 1. **Shop** shows the produce, grouped into sections.
 2. Tap an item to see the price, who is selling it and the photos.
 3. Add what you want to the **Cart**.
-4. **Checkout**: choose your address, choose delivery or collection, choose how
-   you will pay.
-5. Place the order.
+4. In the cart, choose **how you want each item**: collected from the farmer,
+   collected from the Eco-Shop, or delivered. Each item offers only what the
+   office has arranged for it, and an item with only one way shows it rather
+   than asking. Different items in one basket can be different, so you can
+   collect one thing from a farm and have another delivered.
+5. **Checkout**: choose your address and how you will pay.
+6. Place the order.
+
+**Search the shop** by typing at the top of the Shop screen. It looks across
+every section at once and matches the Malayalam name too, so you do not have to
+know which section a thing lives in.
 
 **Total to pay is the whole amount, delivery included.** That is what the
 deliverer will ask for. If your basket has produce from more than one seller,
 each one makes their own trip and each trip is charged separately; the total
 already adds them up.
+
+**Collecting is always free.** Nothing is charged for an item you fetch
+yourself, from a farm or from the office, and you can collect even if you live
+outside the areas the office delivers to.
 
 ## What happens after you order
 
@@ -473,7 +576,13 @@ Your order goes to the agricultural office first. They check it, often ring the
 seller, and then release it. Only then does the seller start preparing it. This
 is why an order does not move the instant you place it.
 
-**Purchases** shows your orders and their progress, broken down by seller.
+**Purchases** shows your orders and their progress, broken down by seller, with
+how each part is reaching you.
+
+For anything you are collecting from a farmer, the farmer's address and mobile
+number appear on the order **once the office has approved it**. Ring before you
+travel. For anything collected from the Eco-Shop, wait until it says **Ready to
+collect** so you are not making a wasted journey.
 
 ### Cancelling an order
 

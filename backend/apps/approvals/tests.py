@@ -368,10 +368,27 @@ class FarmerRemovalTests(ApprovalFixtureMixin, APITestCase):
         self.farmer.refresh_from_db()
         self.assertTrue(self.farmer.is_active)
 
-    def test_correcting_a_name_needs_no_approval(self):
+    def test_correcting_a_name_now_needs_approval_too(self):
+        """A farmer's name is on every order they have ever sold, so the office
+        asked for the same guard as the rest of their details."""
         self.client.force_authenticate(self.secondary)
         resp = self.client.patch(
             reverse("farmer-detail", args=[self.farmer.id]), {"name": "Ravi Kumar"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+        self.farmer.refresh_from_db()
+        self.assertEqual(self.farmer.name, "Ravi")
+        self.assertTrue(
+            ApprovalRequest.objects.filter(
+                action=ApprovalAction.FARMER_UPDATE
+            ).exists()
+        )
+
+    def test_a_change_that_changes_nothing_needs_no_approval(self):
+        """Saving a form without touching it should not queue a decision."""
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.patch(
+            reverse("farmer-detail", args=[self.farmer.id]), {"name": self.farmer.name}
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertFalse(ApprovalRequest.objects.exists())

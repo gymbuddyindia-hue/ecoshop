@@ -7,11 +7,16 @@ import type { CatalogueItem, Section, Unit } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
 import './catalogue.css'
+import { ApprovalNotice } from '../components/ApprovalNotice'
+import { filedForApproval } from '../lib/approvals'
 
 export function Catalogue() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const [addingUnit, setAddingUnit] = useState(false)
+  const [editingItem, setEditingItem] = useState<CatalogueItem | null>(null)
+  const [sentForApproval, setSentForApproval] = useState('')
+  const [problem, setProblem] = useState('')
   const [addingItem, setAddingItem] = useState(false)
 
   const sections = useQuery({ queryKey: ['sections'], queryFn: () => apiList<Section>('/api/catalogue/sections/') })
@@ -19,6 +24,23 @@ export function Catalogue() {
   const items = useQuery({ queryKey: ['items'], queryFn: () => apiList<CatalogueItem>('/api/catalogue/items/') })
 
   const confirm = useConfirm()
+
+  const refreshItems = () => qc.invalidateQueries({ queryKey: ['catalogue-items'] })
+
+  /** Either it happened, or it went to the Primary Controller. */
+  const settle = (result: unknown) => {
+    setProblem('')
+    setSentForApproval(filedForApproval(result) ?? '')
+    refreshItems()
+  }
+
+  const removeItem = useMutation({
+    mutationFn: (it: CatalogueItem) =>
+      api(`/api/catalogue/items/${it.id}/`, { method: 'DELETE' }),
+    onSuccess: settle,
+    onError: (e) =>
+      setProblem(e instanceof ApiError ? e.message : 'Could not remove that item.'),
+  })
   const deleteUnit = useMutation({
     mutationFn: (u: Unit) => api(`/api/catalogue/units/${u.id}/`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['units'] }),
@@ -41,6 +63,11 @@ export function Catalogue() {
           </p>
         </div>
       </header>
+
+      {sentForApproval && (
+        <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
+      )}
+      {problem && <div className="login-error">{problem}</div>}
 
       <div className="cat-grid">
         <section className="card cat-panel">
@@ -104,6 +131,7 @@ export function Catalogue() {
                 <th>Malayalam</th>
                 <th>Section</th>
                 <th>Unit</th>
+                <th aria-label="Actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -115,11 +143,40 @@ export function Catalogue() {
                   <td className="ml" data-label="Malayalam">{it.name_ml}</td>
                   <td data-label="Section">{it.section_name}</td>
                   <td data-label="Unit">{unitName(units.data, it.default_unit)}</td>
+                  <td className="row-actions">
+                    <button className="btn btn-ghost btn-sm" onClick={() => setEditingItem(it)}>
+                      Edit
+                    </button>
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={() =>
+                        confirm({
+                          title: `Remove "${it.name_en}" from the catalogue?`,
+                          body: (
+                            <>
+                              <p>
+                                Farmers will no longer be able to list it. If it has ever been
+                                listed it is hidden rather than deleted, so past orders still say
+                                what they were for.
+                              </p>
+                              <p>Only the Primary Controller can allow this.</p>
+                            </>
+                          ),
+                          confirmLabel: 'Remove item',
+                          tone: 'danger',
+                          onConfirm: () => removeItem.mutate(it),
+                        })
+                      }
+                      disabled={removeItem.isPending}
+                    >
+                      Remove
+                    </button>
+                  </td>
                 </tr>
               ))}
               {(items.data ?? []).length === 0 && (
                 <tr>
-                  <td colSpan={4} className="empty">
+                  <td colSpan={5} className="empty">
                     No items yet.
                   </td>
                 </tr>
@@ -129,6 +186,15 @@ export function Catalogue() {
         </section>
       </div>
 
+      {editingItem && (
+        <EditItemModal
+          item={editingItem}
+          sections={sections.data ?? []}
+          units={units.data ?? []}
+          onClose={() => setEditingItem(null)}
+          onDone={settle}
+        />
+      )}
       {addingUnit && (
         <AddUnitModal
           onClose={() => setAddingUnit(false)}
@@ -252,6 +318,113 @@ function AddItemModal({ sections, units, onClose, onDone }: AddItemModalProps) {
           disabled={mutation.isPending || !nameEn.trim() || !section || !unit}
         >
           Add item
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+
+/**
+ * Correcting a catalogue item.
+ *
+ * The catalogue is what every listing and every past order is named after, so a
+ * rename rewrites what those sales appear to have been for. That is why it goes
+ * through the Primary Controller rather than being a quiet edit.
+ */
+function EditItemModal({
+  item,
+  sections,
+  units,
+  onClose,
+  onDone,
+}: {
+  item: CatalogueItem
+  sections: Section[]
+  units: Unit[]
+  onClose: () => void
+  onDone: (result: unknown) => void
+}) {
+  const [nameEn, setNameEn] = useState(item.name_en)
+  const [nameMl, setNameMl] = useState(item.name_ml)
+  const [section, setSection] = useState(String(item.section))
+  const [unit, setUnit] = useState(String(item.default_unit))
+
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/api/catalogue/items/${item.id}/`, {
+        method: 'PATCH',
+        body: {
+          name_en: nameEn.trim(),
+          name_ml: nameMl.trim(),
+          section: Number(section),
+          default_unit: Number(unit),
+        },
+      }),
+    onSuccess: (result) => {
+      onDone(result)
+      onClose()
+    },
+  })
+  const errorMsg = save.error instanceof ApiError ? save.error.message : ''
+
+  return (
+    <Modal title={`Edit ${item.name_en}`} onClose={onClose}>
+      <p className="muted">
+        This name appears on every listing and on every past order of it. Renaming changes what
+        those orders look like they were for.
+      </p>
+
+      <label className="field">
+        <span>Item name (English)</span>
+        <input
+          className="input"
+          value={nameEn}
+          onChange={(e) => setNameEn(e.target.value)}
+          autoFocus
+        />
+      </label>
+      <label className="field">
+        <span>Item name (Malayalam)</span>
+        <input className="input" value={nameMl} onChange={(e) => setNameMl(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Section</span>
+        <select className="input" value={section} onChange={(e) => setSection(e.target.value)}>
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name_en}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Unit it is sold in</span>
+        <select className="input" value={unit} onChange={(e) => setUnit(e.target.value)}>
+          {units.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <p className="muted">
+        Only the Primary Controller can change a catalogue item. If you are not them, this is sent
+        to them and nothing changes until they allow it.
+      </p>
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => save.mutate()}
+          disabled={save.isPending || !nameEn.trim()}
+        >
+          Save changes
         </button>
       </div>
     </Modal>
