@@ -439,19 +439,72 @@
 
 /* The switch between a farmer's two order lists. Shows where you are and the
    one tap to the other, so neither list has to be opened to identify it. */
-.order-switch {
+/*
+ * Two-way switch: To deliver / Things I bought, and the listing tabs.
+ *
+ * This was a grey caption beside a small ghost button, which a farmer in their
+ * fifties or sixties could not see was a control at all, let alone which half
+ * they were on. Both halves are now real buttons of equal weight, full width,
+ * 48px tall, with the current one filled in rather than merely bolder. Colour
+ * is not doing the work on its own: the selected half is filled AND carries
+ * aria-current, so it reads correctly to a screen reader too.
+ */
+.seg {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  gap: 0.4rem;
+  padding: 0.35rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
 }
-.order-switch-current {
-  font-size: var(--text-sm);
-  font-weight: 600;
+.seg-btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 0.55rem 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
   color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.seg-btn.is-active {
+  background: var(--color-accent);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.seg-btn:not(.is-active):hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.seg-count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.seg-btn.is-active .seg-count {
+  background: rgb(255 255 255 / 0.24);
+  color: #fff;
+}
+
+/* Narrow phones: stack rather than squeeze two long labels onto one line. */
+@media (max-width: 360px) {
+  .seg {
+    flex-direction: column;
+  }
 }
 
 /* "This phone is not mine" at sign-in.

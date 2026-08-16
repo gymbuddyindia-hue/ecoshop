@@ -7,6 +7,7 @@ import { filedForApproval } from '../lib/approvals'
 import { Modal } from '../components/Modal'
 import type { ServiceableArea } from '../lib/types'
 import './table-page.css'
+import { SearchField, matchesSearch } from '../components/SearchField'
 
 /**
  * The pincodes the department delivers to, and the terms for each one.
@@ -21,6 +22,7 @@ import './table-page.css'
  */
 export function DeliveryAreas() {
   const qc = useQueryClient()
+  const [search, setSearch] = useState('')
   const [pincode, setPincode] = useState('')
   const [placeName, setPlaceName] = useState('')
   const [error, setError] = useState('')
@@ -73,7 +75,8 @@ export function DeliveryAreas() {
     onSuccess: settle,
   })
 
-  const areas = data ?? []
+  const allAreas = data ?? []
+  const areas = allAreas.filter((a) => matchesSearch([a.pincode, a.place_name], search))
 
   function onAdd(e: FormEvent) {
     e.preventDefault()
@@ -117,6 +120,15 @@ export function DeliveryAreas() {
         </p>
         {error && <div className="login-error" style={{ flexBasis: '100%' }}>{error}</div>}
       </form>
+
+      <SearchField
+        value={search}
+        onChange={setSearch}
+        placeholder="Search by pincode or place"
+        label="Search delivery areas"
+        showing={areas.length}
+        total={allAreas.length}
+      />
 
       <div className="card">
         <table className="table">

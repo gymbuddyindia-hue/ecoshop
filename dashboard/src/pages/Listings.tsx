@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import type { CatalogueItem, Farmer, Listing, ListingStatus } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './listings.css'
+import { SearchField, matchesSearch } from '../components/SearchField'
 
 const MAX_PHOTOS = 5
 
@@ -29,6 +30,7 @@ function pendingPhotoCount(l: Listing): number {
 export function Listings() {
   const { user } = useAuth()
   const qc = useQueryClient()
+  const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
   const [approving, setApproving] = useState<Listing | null>(null)
   const [pulling, setPulling] = useState<Listing | null>(null)
@@ -41,10 +43,20 @@ export function Listings() {
     queryFn: () => apiList<Listing>('/api/listings/'),
   })
 
+  // The status chips narrow by state; the search narrows by name. Both at
+  // once, because "Ravi's pending tomatoes" is a normal thing to want.
   const rows = useMemo(() => {
     if (!data) return []
-    return filter === 'all' ? data : data.filter((l) => l.status === filter)
-  }, [data, filter])
+    const byStatus = filter === 'all' ? data : data.filter((l) => l.status === filter)
+    return byStatus.filter((l) =>
+      matchesSearch([l.item_name, l.item_name_ml, l.seller_name, l.description], search),
+    )
+  }, [data, filter, search])
+
+  const inFilter = useMemo(
+    () => (filter === 'all' ? (data ?? []) : (data ?? []).filter((l) => l.status === filter)),
+    [data, filter],
+  )
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['listings'] })
 
@@ -73,6 +85,15 @@ export function Listings() {
           </button>
         </div>
       </header>
+
+      <SearchField
+        value={search}
+        onChange={setSearch}
+        placeholder="Search by item, farmer or description"
+        label="Search listings"
+        showing={rows.length}
+        total={inFilter.length}
+      />
 
       <div className="filter-row">
         {FILTERS.map((f) => (

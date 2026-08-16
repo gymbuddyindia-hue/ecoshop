@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api, ApiError, apiList } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useConfirm } from '../components/Confirm'
+import { SearchField, matchesSearch } from '../components/SearchField'
 import type { CustomerOrder } from '../lib/types'
 
 function paymentLabel(mode: string): string {
@@ -31,6 +32,7 @@ export function Orders() {
   const qc = useQueryClient()
   const confirm = useConfirm()
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
   // Farmers see this same screen as their purchases, so it needs a way back to
   // the produce they owe someone. A customer has no second list and sees none
   // of this.
@@ -53,6 +55,20 @@ export function Orders() {
       setError(e instanceof ApiError ? e.message : 'Could not cancel that order.'),
   })
 
+  // Searched by what was bought, not by order number: nobody remembers that
+  // the beans were order 41, but they do remember the beans.
+  const orders = data ?? []
+  const shown = useMemo(
+    () =>
+      orders.filter((order) =>
+        matchesSearch(
+          order.fulfilments.flatMap((f) => f.items.map((it) => it.item_name)),
+          search,
+        ),
+      ),
+    [orders, search],
+  )
+
   return (
     <div className="shop">
       <header className="shop-header">
@@ -62,15 +78,27 @@ export function Orders() {
       </header>
 
       {isFarmer && (
-        <div className="order-switch">
-          <span className="order-switch-current">Things I bought</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => nav('/my-orders')}>
+        <div className="seg">
+          <button className="seg-btn" onClick={() => nav('/my-orders')}>
             To deliver
+          </button>
+          <button className="seg-btn is-active" aria-current="page">
+            Things I bought
           </button>
         </div>
       )}
 
       <main className="shop-body">
+        {orders.length > 3 && (
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search by what you bought"
+            label="Search your orders by item"
+            showing={shown.length}
+            total={orders.length}
+          />
+        )}
         {error && <p className="error-text">{error}</p>}
         {isLoading && <p className="empty-state">Loading…</p>}
         {data && data.length === 0 && (
@@ -80,7 +108,10 @@ export function Orders() {
               : 'No orders yet. Your purchases will appear here.'}
           </p>
         )}
-        {(data ?? []).map((order) => (
+        {orders.length > 0 && shown.length === 0 && (
+          <p className="empty-state">No order has “{search.trim()}” in it.</p>
+        )}
+        {shown.map((order) => (
           <div className="order-card" key={order.id}>
             <div className="head">
               <span>Order #{order.id}</span>

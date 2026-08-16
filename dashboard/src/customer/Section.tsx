@@ -1,18 +1,17 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiList } from '../lib/api'
-import { useCart } from './cart'
-import { availableWhole, checkQuantity, shortfallMessage } from './stock'
+import { SearchField, matchesSearch } from '../components/SearchField'
+import { ProductCard } from './ProductCard'
+import { useAddToCart } from './useAddToCart'
 import type { Listing } from '../lib/types'
 
 export function Section() {
   const { slug = '' } = useParams()
   const nav = useNavigate()
-  const { lines, add, setQty } = useCart()
-  const [added, setAdded] = useState<string>('')
-  const [limit, setLimit] = useState<string>('')
-  const [checking, setChecking] = useState<number | null>(null)
+  const [search, setSearch] = useState('')
+  const { onAdd, added, limit, setLimit, checking } = useAddToCart()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['listings', slug],
@@ -22,24 +21,13 @@ export function Section() {
     queryFn: () => apiList<Listing>(`/api/listings/?shop=1&section=${encodeURIComponent(slug)}`),
   })
 
-  async function onAdd(listing: Listing) {
-    const inCart = lines.find((l) => l.listing.id === listing.id)?.qty ?? 0
-    setChecking(listing.id)
-    // The shop shows no stock figure, so this is where the customer finds out —
-    // and only if what they now want is more than is left.
-    const check = await checkQuantity(listing.id, inCart + 1)
-    setChecking(null)
-    if (check && !check.ok) {
-      setQty(listing.id, availableWhole(check))
-      setAdded('')
-      setLimit(shortfallMessage(listing.item_name, check))
-      return
-    }
-    setLimit('')
-    add(listing)
-    setAdded(listing.item_name)
-    window.setTimeout(() => setAdded(''), 1600)
-  }
+  const shown = useMemo(
+    () =>
+      (data ?? []).filter((l) =>
+        matchesSearch([l.item_name, l.item_name_ml, l.seller_name, l.description], search),
+      ),
+    [data, search],
+  )
 
   return (
     <div className="shop">
@@ -55,45 +43,22 @@ export function Section() {
       </header>
 
       <main className="shop-body">
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Search in this section"
+          label="Search this section"
+          showing={shown.length}
+          total={(data ?? []).length}
+        />
         {isLoading && <p className="empty-state">Loading…</p>}
         {error && <p className="empty-state">Could not load products.</p>}
-        {(data ?? []).map((l) => {
-          const photo = l.photos?.[0]?.image
-          const price = l.approved_price ?? l.proposed_price
-          return (
-            <div className="product" key={l.id}>
-              <button
-                className="product-open"
-                onClick={() => nav(`/product/${l.id}`)}
-                aria-label={`Open ${l.item_name}`}
-              >
-                {photo ? (
-                  <img className="thumb" src={photo} alt={l.item_name} />
-                ) : (
-                  <div className="thumb placeholder">No photo</div>
-                )}
-                <div className="info">
-                  <h3>{l.item_name}</h3>
-                  {l.item_name_ml && <div className="ml">{l.item_name_ml}</div>}
-                  <div className="price">
-                    ₹{price} <span className="muted">/ {l.unit_name}</span>
-                  </div>
-                  <div className="muted">Sold by {l.seller_name}</div>
-                  {l.description && <div className="desc">{l.description}</div>}
-                </div>
-              </button>
-              <div className="add-col">
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onAdd(l)}
-                  disabled={checking === l.id}
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-          )
-        })}
+        {shown.map((l) => (
+          <ProductCard key={l.id} listing={l} onAdd={onAdd} busy={checking === l.id} />
+        ))}
+        {data && data.length > 0 && shown.length === 0 && (
+          <p className="empty-state">Nothing in this section matches "{search.trim()}".</p>
+        )}
         {data && data.length === 0 && (
           <p className="empty-state">Nothing here yet. Please check back soon.</p>
         )}

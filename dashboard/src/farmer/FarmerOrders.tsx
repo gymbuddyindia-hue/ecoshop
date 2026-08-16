@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiList } from '../lib/api'
@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import { UpiQr } from './UpiQr'
 import { NewOrderFlash, NotificationBell } from '../components/NotificationBell'
 import { SignOutButton } from '../components/SignOutButton'
+import { SearchField, matchesSearch } from '../components/SearchField'
 import type { DepartmentUpi, FarmerFulfilment } from '../lib/types'
 
 function nextStep(status: string): { label: string; to: string } | null {
@@ -28,6 +29,7 @@ export function FarmerOrders() {
   const [qrFor, setQrFor] = useState<FarmerFulfilment | null>(null)
   const [upi, setUpi] = useState<DepartmentUpi | null>(null)
   const [notice, setNotice] = useState('')
+  const [search, setSearch] = useState('')
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['fulfilments'],
@@ -51,6 +53,14 @@ export function FarmerOrders() {
     setQrFor(f)
   }
 
+  // Searched by produce, because that is what a farmer is holding when they
+  // come looking: they know they have beans to deliver, not order 41.
+  const jobs = data ?? []
+  const shown = useMemo(
+    () => jobs.filter((f) => matchesSearch(f.items.map((it) => it.item_name), search)),
+    [jobs, search],
+  )
+
   return (
     <div className="shop">
       <header className="shop-header">
@@ -68,14 +78,26 @@ export function FarmerOrders() {
       {/* A farmer has two lists that could both be called "orders". Naming them
           and linking across means neither has to be opened to work out which
           one it is. */}
-      <div className="order-switch">
-        <span className="order-switch-current">To deliver</span>
-        <button className="btn btn-ghost btn-sm" onClick={() => nav('/orders')}>
+      <div className="seg">
+        <button className="seg-btn is-active" aria-current="page">
+          To deliver
+        </button>
+        <button className="seg-btn" onClick={() => nav('/orders')}>
           Things I bought
         </button>
       </div>
 
       <main className="shop-body">
+        {jobs.length > 3 && (
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search by produce"
+            label="Search your deliveries by item"
+            showing={shown.length}
+            total={jobs.length}
+          />
+        )}
         {isLoading && <p className="empty-state">Loading…</p>}
         {error && <p className="empty-state">Could not load orders.</p>}
         {data && data.length === 0 && (
@@ -85,7 +107,10 @@ export function FarmerOrders() {
         )}
         {notice && <p className="notice">{notice}</p>}
 
-        {(data ?? []).map((f) => {
+        {jobs.length > 0 && shown.length === 0 && (
+          <p className="empty-state">No delivery has “{search.trim()}” in it.</p>
+        )}
+        {shown.map((f) => {
           const step = nextStep(f.delivery_status)
           return (
             <div className="order-card" key={f.id}>

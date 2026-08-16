@@ -7,9 +7,11 @@ import { filedForApproval } from '../lib/approvals'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
+import { SearchField, matchesSearch } from '../components/SearchField'
 
 export function Farmers() {
   const qc = useQueryClient()
+  const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
   const [resetting, setResetting] = useState<Farmer | null>(null)
   const [editing, setEditing] = useState<Farmer | null>(null)
@@ -38,7 +40,10 @@ export function Farmers() {
   if (isLoading) return <div className="page-state">Loading farmers…</div>
   if (error) return <div className="page-state error">Could not load farmers.</div>
 
-  const farmers = data ?? []
+  const all = data ?? []
+  const farmers = all.filter((f) =>
+    matchesSearch([f.name, f.phone, f.pickup_address, f.pickup_pincode], search),
+  )
 
   return (
     <div className="page">
@@ -55,6 +60,15 @@ export function Farmers() {
       {sentForApproval && (
         <ApprovalNotice message={sentForApproval} onDismiss={() => setSentForApproval('')} />
       )}
+
+      <SearchField
+        value={search}
+        onChange={setSearch}
+        placeholder="Search by name, mobile or pickup place"
+        label="Search farmers"
+        showing={farmers.length}
+        total={all.length}
+      />
 
       <div className="card">
         <table className="table">

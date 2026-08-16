@@ -5,6 +5,7 @@ import { api, apiList } from '../lib/api'
 import type { Farmer } from '../lib/types'
 import { Modal } from '../components/Modal'
 import './table-page.css'
+import { SearchField, matchesSearch } from '../components/SearchField'
 
 // Customers share the same account shape as farmers (id, phone, name, is_active).
 type Customer = Farmer
@@ -15,9 +16,9 @@ export function Customers() {
   const [resetting, setResetting] = useState<Customer | null>(null)
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['customers', search],
+    queryKey: ['customers'],
     queryFn: () =>
-      apiList<Customer>(`/api/customers/${search ? `?q=${encodeURIComponent(search)}` : ''}`),
+      apiList<Customer>('/api/customers/'),
   })
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['customers'] })
@@ -40,7 +41,8 @@ export function Customers() {
     onSuccess: refresh,
   })
 
-  const customers = data ?? []
+  const all = data ?? []
+  const customers = all.filter((c) => matchesSearch([c.name, c.phone], search))
 
   return (
     <div className="page">
@@ -54,14 +56,13 @@ export function Customers() {
         </div>
       </header>
 
-      <input
-        className="input"
-        style={{ maxWidth: 360, marginBottom: '1.25rem' }}
-        type="search"
-        placeholder="Search by mobile number or name..."
+      <SearchField
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        aria-label="Search customers"
+        onChange={setSearch}
+        placeholder="Search by mobile number or name"
+        label="Search customers"
+        showing={customers.length}
+        total={all.length}
       />
 
       <div className="card">

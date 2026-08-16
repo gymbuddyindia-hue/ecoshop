@@ -1,0 +1,55 @@
+/* The shared search box. Sized for a thumb, not a mouse pointer: this is used
+   on the farmer and customer phones as much as on the office computer. */
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.search-field .input {
+  padding-left: 2.5rem;
+  padding-right: 5.5rem;
+  min-height: 44px;
+  font-size: var(--text-base);
+}
+
+.search-field-icon {
+  position: absolute;
+  left: 0.8rem;
+  font-size: 0.95rem;
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.search-field-count {
+  position: absolute;
+  right: 2.6rem;
+  font-size: var(--text-xs);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.search-field-clear {
+  position: absolute;
+  right: 0.4rem;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.search-field-clear:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+/* The browser's own clear cross would sit on top of ours. */
+.search-field .input::-webkit-search-cancel-button {
+  display: none;
+}
