@@ -11,7 +11,9 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Avg
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -20,6 +22,7 @@ from rest_framework.response import Response
 
 from apps.orders.models import OrderItem
 
+from .exports import build_inventory_workbook
 from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
 from .serializers import (
     ApproveSerializer,
@@ -36,6 +39,9 @@ CONTROLLER_ACTIONS = {
     "reject",
     "pull",
     "inventory",
+    # The Excel file is the same stock figures and the same prices, so it is
+    # locked to the same people as the page it comes from.
+    "inventory_excel",
     "pending_photos",
     "approve_photo",
     "reject_photo",
@@ -237,6 +243,41 @@ class ListingViewSet(viewsets.ModelViewSet):
         at what price), the average listed price, and the average price the item has
         actually been sold at (from order history).
         """
+        return Response(self._inventory_data())
+
+    # No ".xlsx" in the path: the router treats a dot as a format suffix and the
+    # route quietly 404s. The saved file gets its name from Content-Disposition
+    # below, which is what the browser actually uses.
+    @action(detail=False, methods=["get"], url_path="inventory-excel")
+    def inventory_excel(self, request):
+        """The same inventory as an Excel workbook, for the department's records.
+
+        Built from `_inventory_data`, the very same figures the page renders, so
+        the spreadsheet somebody files can never disagree with the screen they
+        were looking at when they pressed the button.
+        """
+        today = timezone.localdate()
+        content = build_inventory_workbook(self._inventory_data(), on=today)
+
+        response = HttpResponse(
+            content,
+            content_type=(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ),
+        )
+        # Dated in the filename so a folder of these sorts itself and nobody has
+        # to open one to find out when it was taken.
+        filename = f"eco-shop-inventory-{today:%Y-%m-%d}.xlsx"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Content-Length"] = str(len(content))
+        return response
+
+    def _inventory_data(self) -> list[dict]:
+        """Live stock per catalogue item, with the seller breakdown.
+
+        One place, two readers: the JSON the dashboard draws and the Excel file
+        the office files away.
+        """
         cent = Decimal("0.01")
 
         # Average price each item has actually sold at, across all order history.
@@ -294,7 +335,7 @@ class ListingViewSet(viewsets.ModelViewSet):
             )
             data.append(item)
 
-        return Response(data)
+        return data
 
     @action(detail=False, methods=["get"], url_path="price-hint")
     def price_hint(self, request):

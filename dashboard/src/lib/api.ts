@@ -140,6 +140,56 @@ export async function apiUpload<T>(path: string, form: FormData, retry = true): 
   return data as T
 }
 
+/**
+ * Download a file from an authenticated endpoint and save it.
+ *
+ * A plain link cannot be used: the token lives in a header, not a cookie, so
+ * the browser would ask for the file signed out and be turned away. Fetching
+ * it and handing the browser a blob is the way round that.
+ *
+ * Refreshes once on a 401 like every other call, because an export is exactly
+ * the sort of thing somebody clicks after leaving the page open all morning.
+ *
+ * Throws ApiError if the server refuses, so the caller can say so rather than
+ * silently saving a file full of the error message.
+ */
+export async function downloadFile(
+  path: string,
+  filename: string,
+  retry = true,
+): Promise<void> {
+  const access = tokenStore.access
+  const res = await fetch(path, {
+    headers: access ? { Authorization: `Bearer ${access}` } : {},
+  })
+
+  if (res.status === 401 && retry && (await refreshAccess())) {
+    return downloadFile(path, filename, false)
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    let body: unknown = null
+    try {
+      body = text ? JSON.parse(text) : null
+    } catch {
+      body = null
+    }
+    throw new ApiError(res.status, body, messageFromBody(res.status, body))
+  }
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Freed on the next tick: revoking it while the click is still being handled
+  // cancels the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
 /** DRF paginated list envelope. */
 export interface Page<T> {
   count: number
@@ -172,11 +222,23 @@ export async function signup(phone: string, name: string, password: string): Pro
   }
 }
 
-export async function login(phone: string, password: string): Promise<void> {
+/**
+ * Sign in.
+ *
+ * `sharedDevice` tells the server this handset is borrowed, which shortens the
+ * session from a month to a few hours. Phones get passed around here, and the
+ * long session that keeps a farmer from being locked out is the same one that
+ * would leave them signed in on a neighbour's phone.
+ */
+export async function login(
+  phone: string,
+  password: string,
+  sharedDevice = false,
+): Promise<void> {
   const res = await fetch('/api/auth/token/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, password }),
+    body: JSON.stringify({ phone, password, shared_device: sharedDevice }),
   })
   if (!res.ok) {
     const data = await res.json().catch(() => null)

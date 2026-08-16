@@ -104,3 +104,19 @@
 .inv-sellers td:first-child {
   padding-left: 0;
 }
+
+/* Download Excel, with its one line of explanation underneath.
+   Stacked rather than side by side: the caption answers the question the
+   button raises ("all of it, or just what I searched?") and belongs with it. */
+.inv-page-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+  text-align: right;
+  flex: none;
+}
+.inv-page-actions p {
+  margin: 0;
+  max-width: 15rem;
+}

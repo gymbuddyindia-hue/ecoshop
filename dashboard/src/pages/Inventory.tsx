@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, ApiError, downloadFile } from '../lib/api'
 import type { InventoryItem } from '../lib/types'
 import './inventory.css'
 
@@ -20,12 +20,41 @@ function qty(value: number | string): string {
   return n === null ? '-' : String(n)
 }
 
+/** The file name the office ends up with: dated, so a folder of them sorts. */
+function excelFilename(): string {
+  const today = new Date()
+  const stamp = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-')
+  return `eco-shop-inventory-${stamp}.xlsx`
+}
+
 export function Inventory() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['inventory'],
     queryFn: () => api<InventoryItem[]>('/api/listings/inventory/'),
   })
   const [search, setSearch] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState('')
+
+  async function downloadExcel() {
+    setDownloadError('')
+    setDownloading(true)
+    try {
+      await downloadFile('/api/listings/inventory-excel/', excelFilename())
+    } catch (e) {
+      setDownloadError(
+        e instanceof ApiError
+          ? e.message
+          : 'Could not build the Excel file. Please try again.',
+      )
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   const items = useMemo(() => {
     const all = data ?? []
@@ -59,7 +88,22 @@ export function Inventory() {
             sells at.
           </p>
         </div>
+        <div className="inv-page-actions">
+          <button
+            className="btn btn-primary"
+            onClick={downloadExcel}
+            disabled={downloading || total === 0}
+            title="Save the whole inventory as an Excel file"
+          >
+            {downloading ? 'Preparing…' : '⬇ Download Excel'}
+          </button>
+          <p className="muted small">
+            The whole list, not just what the search shows.
+          </p>
+        </div>
       </header>
+
+      {downloadError && <div className="login-error">{downloadError}</div>}
 
       <div className="inv-search">
         <span className="inv-search-icon" aria-hidden>
