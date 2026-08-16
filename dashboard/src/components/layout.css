@@ -128,21 +128,136 @@
   flex: 1;
 }
 
-@media (max-width: 760px) {
+/* The button that opens the menu on a phone. Hidden on a desktop, where the
+   sidebar is always there. */
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.nav-toggle:hover {
+  background: var(--color-surface-2);
+}
+
+/* The count of waiting approvals, repeated on the closed menu button. The
+   sidebar badge is behind the drawer on a phone, so without this there is
+   nothing to tell a controller that anything is waiting for them. */
+.nav-toggle-dot {
+  position: absolute;
+  transform: translate(13px, -13px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+.nav-backdrop {
+  display: none;
+}
+
+/*
+ * Phones and small tablets.
+ *
+ * The office is not always at the desk: roughly half the time a controller is
+ * approving an order from a phone. The desktop layout put a 248px sidebar and
+ * a table needing 1000px inside a 375px screen, so the browser zoomed out to
+ * fit and everything became unreadable.
+ *
+ * The sidebar becomes a drawer over the content instead of a strip beside it,
+ * and the tables below turn into stacked cards. Nothing is hidden: everything
+ * a controller can do at the desk they can do here.
+ */
+@media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
   }
-  .sidebar {
-    position: static;
-    height: auto;
-    flex-direction: row;
-    align-items: center;
-    overflow-x: auto;
+
+  .nav-toggle {
+    display: inline-flex;
   }
-  .sidebar-foot {
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(82vw, 300px);
+    height: 100dvh;
+    padding-top: calc(env(safe-area-inset-top) + 1rem);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+    overflow-y: auto;
+    border-right: 1px solid var(--color-border);
+    box-shadow: 0 0 40px rgb(0 0 0 / 0.18);
+    transform: translateX(-100%);
+    transition: transform var(--duration) var(--ease);
+  }
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    border: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  /* Nav rows are finger targets here, not mouse targets. */
+  .nav-item {
+    padding: 0.8rem 0.75rem;
+    font-size: var(--text-base);
+  }
+
+  .topbar {
+    height: auto;
+    gap: 0.6rem;
+    padding: calc(env(safe-area-inset-top) + 0.6rem) 0.9rem 0.6rem;
+  }
+  /* The name and role are the least useful thing on a narrow bar, and the bell
+     and sign out are the most. */
+  .user-meta {
     display: none;
   }
-  .nav {
-    flex-direction: row;
+  .user-chip {
+    gap: 0.5rem;
+  }
+
+  .content {
+    padding: 1rem 0.9rem calc(env(safe-area-inset-bottom) + 2rem);
+  }
+}
+
+/* Very narrow phones. */
+@media (max-width: 400px) {
+  .content {
+    padding-left: 0.7rem;
+    padding-right: 0.7rem;
+  }
+}
+
+/* Someone who has asked for less movement still gets the drawer, just without
+   it sliding. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
   }
 }

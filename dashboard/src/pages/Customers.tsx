@@ -77,11 +77,11 @@ export function Customers() {
           <tbody>
             {customers.map((c) => (
               <tr key={c.id}>
-                <td>
+                <td data-label="Name">
                   <strong>{c.name || 'Unnamed'}</strong>
                 </td>
-                <td>{c.phone}</td>
-                <td>
+                <td data-label="Mobile">{c.phone}</td>
+                <td data-label="Status">
                   <span className={`pill ${c.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {c.is_active ? 'Active' : 'Inactive'}
                   </span>

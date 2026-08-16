@@ -70,16 +70,16 @@ export function Farmers() {
           <tbody>
             {farmers.map((f) => (
               <tr key={f.id}>
-                <td>
+                <td data-label="Name">
                   <strong>{f.name || 'Unnamed'}</strong>
                 </td>
-                <td>{f.phone}</td>
-                <td>
+                <td data-label="Mobile">{f.phone}</td>
+                <td data-label="Pickup">
                   {f.pickup_pincode
                     ? `${f.pickup_pincode}${f.pickup_address ? `, ${f.pickup_address}` : ''}`
                     : <span className="muted">Not set</span>}
                 </td>
-                <td>
+                <td data-label="Status">
                   <span className={`pill ${f.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {f.is_active ? 'Active' : 'Inactive'}
                   </span>

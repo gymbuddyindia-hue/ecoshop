@@ -179,10 +179,10 @@ export function DistanceBands() {
             )}
             {bands.map((b) => (
               <tr key={b.id}>
-                <td>{b.to_km === null ? `${b.from_km} km and above` : `${b.from_km} to ${b.to_km} km`}</td>
-                <td>{Number(b.minimum_order_value) > 0 ? `₹${b.minimum_order_value}` : <span className="muted">None</span>}</td>
-                <td>{Number(b.delivery_charge) > 0 ? `₹${b.delivery_charge}` : <span className="muted">Free</span>}</td>
-                <td>{b.is_active ? 'In use' : <span className="muted">Turned off</span>}</td>
+                <td data-label="Distance">{b.to_km === null ? `${b.from_km} km and above` : `${b.from_km} to ${b.to_km} km`}</td>
+                <td data-label="Minimum order">{Number(b.minimum_order_value) > 0 ? `₹${b.minimum_order_value}` : <span className="muted">None</span>}</td>
+                <td data-label="Charge below it">{Number(b.delivery_charge) > 0 ? `₹${b.delivery_charge}` : <span className="muted">Free</span>}</td>
+                <td data-label="Status">{b.is_active ? 'In use' : <span className="muted">Turned off</span>}</td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <button
                     className="btn btn-ghost"

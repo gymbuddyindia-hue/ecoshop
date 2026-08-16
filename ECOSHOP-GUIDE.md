@@ -108,6 +108,23 @@ actually there, and stop a bad order before it becomes anyone's problem.
 Everything here happens in the dashboard at **https://www.ecoshopkerala.com**.
 Sign in with your mobile number and password. There is no username.
 
+## On a computer or on your phone
+
+The dashboard works on both, and everything you can do at the desk you can do on
+a phone: approve orders, confirm money, check photos, download the inventory.
+
+On a phone the menu is behind the **☰** button at the top left. Tap it to reach
+Orders, Approvals, Listings and the rest, then tap anywhere outside it to close
+it again. If something is waiting for the Primary Controller, the number appears
+on that button as well, so it is visible without opening the menu.
+
+Also on a phone, the long tables become one card per row, with each figure
+labelled. Nothing is hidden or shortened; it is the same information stacked so
+it fits the screen without having to pinch and drag it around.
+
+Install it the same way as the app: open the address in the phone's browser and
+choose **Install app** or **Add to Home Screen**.
+
 ## Your day, in order
 
 Do these in this order each morning. The first one matters most.
@@ -249,8 +266,16 @@ the office can try the app without moving a rupee in the accounts.
 
 ### Manage office logins
 
-**Controllers** page. Primary Controllers only. Add and remove office staff and
-set whether they are Primary or Secondary.
+**Controllers** page. Primary Controllers only. Add and remove office staff, and
+change who is Primary with **Make Primary** or **Make Secondary**.
+
+**Keep at least two Primary Controllers.** Only a Primary Controller can allow a
+write-off, a delivery correction, a farmer or pincode removal, or a charge
+change. With only one, all of that stops the day they are on leave.
+
+Eco-Shop will not let you step down or switch off the last Primary Controller,
+because after that nobody could appoint a replacement. Make somebody else
+Primary first, then step down.
 
 ### Set your delivery areas
 
@@ -279,10 +304,58 @@ Controller.
 as a QR code at delivery. If it is not set, deliverers cannot show a QR and only
 cash can be collected.
 
+### See the stock, and put it into Excel
+
+**Inventory** page. Everything on sale right now, gathered by item rather than
+by listing: the total stock of each item, how many people are selling it, the
+unit it is sold in, the average price it is listed at, and the average price it
+has actually sold for. Under each item is the list of who is holding that stock
+and at what price.
+
+Search by item name or farmer name to narrow the page down.
+
+#### Download Excel
+
+The **Download Excel** button saves the whole inventory as a spreadsheet, for
+filing and for working on. It always saves everything, not only what the search
+is showing.
+
+The file is named for the day it was taken, for example
+`eco-shop-inventory-2026-08-16.xlsx`, so a folder of them sorts into order by
+itself and nobody has to open one to find out when it was made.
+
+Inside are two sheets:
+
+| Sheet | One row per | Use it for |
+|---|---|---|
+| Stock by item | Item | What the department is holding overall |
+| Stock by seller | Listing | Who is holding it, and at what price |
+
+Both sheets are ordinary Excel tables: the headings are on row 1, the data
+starts on row 2, the headings stay on screen as you scroll, and every column has
+a filter arrow. So you can sort by stock, filter to one farmer, or build a pivot
+table without tidying anything up first.
+
+Stock figures and prices are stored as **numbers**, not as text, so Excel adds
+them up correctly. Select any column of figures and Excel shows the total along
+the bottom of the window.
+
+Two things are deliberately left out:
+
+- **There is no total row.** Stock is counted in kilogrammes, bundles and
+  numbers all in the same column, so a total at the bottom would be a
+  meaningless figure that looks official. Select the cells you actually want to
+  add instead.
+- **An item nobody has bought yet has an empty "average sold price".** It is
+  left blank rather than filled with a zero, because a zero would drag down any
+  average you calculate from that column.
+
+The Malayalam name of each item is in its own column, next to the English one.
+
 ### See the money
 
-**Reports** page. Total sales, what each farmer is owed, and the payout sheet.
-See Part 5.
+**Reports** page. Total sales, what each farmer is owed, what they have already
+been paid, and the payout sheet. See Part 5.
 
 ---
 
@@ -308,6 +381,15 @@ what you bought. They are never the same list.
 Mobile number and password, both given to you by the office. There is no
 username, and you cannot register yourself as a farmer. If you forget the
 password, the office resets it.
+
+**On your own phone**, you stay signed in and do not have to type the password
+again.
+
+**On somebody else's phone**, tick **This phone is not mine** before you sign
+in. You will be signed out again after a few hours instead of staying signed in
+for a month. Still use **Sign out** in Account before you hand the phone back:
+that is the sure way. Anyone left signed in as you can see your orders and place
+new ones in your name.
 
 ## Listing produce
 
@@ -366,6 +448,11 @@ There is nothing to download from any app store.
 Tap **Create an account**. You need a mobile number, a name and a password. No
 OTP, no email.
 
+**On somebody else's phone**, tick **This phone is not mine** when you sign in.
+You will be signed out after a few hours instead of staying signed in for a
+month. Even so, use **Sign out** in Account before giving the phone back: anyone
+left signed in as you can see your orders and place new ones in your name.
+
 ## Buying
 
 1. **Shop** shows the produce, grouped into sections.
@@ -375,6 +462,11 @@ OTP, no email.
    you will pay.
 5. Place the order.
 
+**Total to pay is the whole amount, delivery included.** That is what the
+deliverer will ask for. If your basket has produce from more than one seller,
+each one makes their own trip and each trip is charged separately; the total
+already adds them up.
+
 ## What happens after you order
 
 Your order goes to the agricultural office first. They check it, often ring the
@@ -382,6 +474,15 @@ seller, and then release it. Only then does the seller start preparing it. This
 is why an order does not move the instant you place it.
 
 **Purchases** shows your orders and their progress, broken down by seller.
+
+### Cancelling an order
+
+While an order is still waiting for the office, **Purchases** shows a **Cancel
+this order** button. Nothing has been picked or packed yet, so cancelling costs
+nobody anything and puts the produce straight back on sale.
+
+Once the office has sent the order to the seller that button disappears, because
+the farmer may already be preparing it. Ring the office instead.
 
 ## Paying
 
@@ -438,6 +539,38 @@ is owed, and a payout sheet you can export.
 Two things are deliberately kept out of every report: **voided orders** and
 orders from **test accounts**. So trying the app out never moves a rupee in the
 department's accounts.
+
+### Paying a farmer, and writing it down
+
+The **Payouts** tab shows three figures for each farmer:
+
+| Column | What it means |
+|---|---|
+| Earned | Their share of every sale, since the beginning |
+| Already paid | Every payment the office has recorded here |
+| Outstanding | What they are owed today |
+
+**These three are for all time. The dates at the top of the page do not change
+them.** That is deliberate: the dates answer "what happened in March", and this
+answers "what do we owe this person now", which is the question you are holding
+cash to settle.
+
+When you pay a farmer, press **Record payment** and fill in the amount, the day
+they were actually paid, and how (cash, UPI or bank). Their outstanding amount
+drops by that much. Part payments are fine; the rest stays outstanding.
+
+Two things to know:
+
+- **Write it down only after the farmer has the money.** This is a record of
+  what happened. Nothing here sends any money.
+- **A payment record cannot be edited.** If one is written down wrongly, open
+  **Payments** for that farmer and cancel it, giving the reason. The wrong entry
+  stays visible with the cancellation beside it, because a payment that appeared
+  in the record and then vanished is exactly what an audit asks about. Only the
+  Primary Controller can allow a cancellation.
+
+If a farmer shows as **Overpaid**, more has been recorded as paid than they have
+earned. Usually somebody entered a payment twice. Check the Payments list.
 
 ---
 

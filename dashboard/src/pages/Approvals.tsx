@@ -130,7 +130,7 @@ export function Approvals() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>
+                <td data-label="What is being asked">
                   <strong>{r.action_display}</strong>
                   <div className="approval-summary">{r.summary}</div>
                   {r.reason && <div className="muted small">Reason given: {r.reason}</div>}
@@ -140,11 +140,11 @@ export function Approvals() {
                     </div>
                   )}
                 </td>
-                <td>
+                <td data-label="Asked by">
                   {r.requested_by_name}
                   <div className="muted small">{formatDate(r.requested_at)}</div>
                 </td>
-                <td>
+                <td data-label="Status">
                   <span className={`pill ${STATUS_PILL[r.status]}`}>{r.status_display}</span>
                   {r.decided_by_name && r.status !== 'pending' && (
                     <div className="muted small">by {r.decided_by_name}</div>

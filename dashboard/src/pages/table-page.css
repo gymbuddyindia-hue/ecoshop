@@ -69,3 +69,145 @@
   color: var(--color-text-muted);
   vertical-align: middle;
 }
+
+/* On a laptop the widest tables (Orders, Listings) need about 1000px, which is
+   more than a 1265px screen has left once the sidebar and padding are taken
+   off. They used to push the whole page sideways. Now the table scrolls inside
+   its own card and the page itself stays still.
+   Above the phone breakpoint only: below it the rows are cards and there is
+   nothing to scroll. */
+@media (min-width: 901px) {
+  .card:has(> .table) {
+    overflow-x: auto;
+  }
+}
+
+/*
+ * Tables on a phone.
+ *
+ * A controller is away from the desk about half the time. These tables need
+ * around a thousand pixels of width, so on a 375px screen the browser used to
+ * zoom the whole page out to fit and nothing could be read or tapped.
+ *
+ * Below 900px each row becomes a card and each cell becomes one labelled line.
+ * The labels come from a data-label attribute on every cell, because a column
+ * heading eight rows up the screen is no use once the table has been unrolled.
+ *
+ * Nothing is dropped. A controller can do everything on a phone that they can
+ * do at the desk, which matters because approving orders is the first job of
+ * the morning and mornings are not always spent in the office.
+ */
+@media (max-width: 900px) {
+  .table,
+  .table thead,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  /* The heading row is what the labels replace, so it goes. Kept in the
+     markup, and reachable by a screen reader, but off the screen. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table tbody tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    padding: 0.35rem 0.15rem;
+    margin-bottom: 0.7rem;
+  }
+  .table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+  .table tbody tr:hover {
+    background: var(--color-surface);
+  }
+
+  .table td {
+    display: flex;
+    gap: 0.9rem;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid var(--color-border-soft, var(--color-border));
+    text-align: right;
+  }
+  .table tbody tr td:last-child {
+    border-bottom: none;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 42%;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    text-align: left;
+  }
+  /* A cell with no label, and the actions cell, use the full width. */
+  .table td:not([data-label])::before {
+    content: none;
+  }
+  .table td:not([data-label]) {
+    text-align: left;
+  }
+
+  /* Buttons in a row are finger targets, and there is no room to right-align
+     three of them on one line. */
+  .table td.row-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+  }
+  .table td.row-actions .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  /* "No orders yet" should not be labelled or pushed to one side. */
+  .table td.empty {
+    display: block;
+    text-align: center;
+  }
+  .table td.empty::before {
+    content: none;
+  }
+
+  /* The page heading and its buttons stack rather than fight for one line. */
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .page-head h1 {
+    font-size: var(--text-xl);
+  }
+  .page-head .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  /* A card wrapping a table has its own padding; on a phone that is width
+     nobody can spare. */
+  .card {
+    padding: 0.5rem;
+  }
+}

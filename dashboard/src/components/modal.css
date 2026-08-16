@@ -74,3 +74,66 @@
 .confirm-body strong {
   font-weight: 600;
 }
+
+/*
+ * Dialogs on a phone.
+ *
+ * A centred 420px card works on a desktop. On a phone a long dialog (writing an
+ * order off, recording a payment) runs past the bottom of the screen with the
+ * buttons somewhere below the fold and no way to reach them, because the card
+ * itself does not scroll.
+ *
+ * It becomes a sheet against the bottom of the screen instead: full width,
+ * capped at most of the height, and scrolling inside. The buttons then sit
+ * where a thumb already is.
+ */
+@media (max-width: 900px) {
+  .modal-overlay {
+    place-items: end center;
+  }
+  .modal {
+    width: 100%;
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: sheet var(--duration) var(--ease);
+  }
+  .modal-head {
+    flex: none;
+    padding: 1rem 1.1rem;
+  }
+  .modal-body {
+    overflow-y: auto;
+    padding: 1.1rem;
+    /* Momentum scrolling, and the dialog scrolls rather than the page behind. */
+    overscroll-behavior: contain;
+  }
+  /* Buttons stack, biggest target last where the thumb is. */
+  .modal-actions {
+    flex-direction: column-reverse;
+    gap: 0.5rem;
+  }
+  .modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .modal-x {
+    width: 40px;
+    height: 40px;
+    font-size: 1.15rem;
+  }
+}
+
+@keyframes sheet {
+  from { opacity: 0; transform: translateY(16px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal,
+  .modal-overlay {
+    animation: none;
+  }
+}

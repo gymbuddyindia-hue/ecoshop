@@ -103,7 +103,7 @@ export function Listings() {
           <tbody>
             {rows.map((l) => (
               <tr key={l.id}>
-                <td>
+                <td data-label="Item">
                   <strong>{l.item_name}</strong>
                   {l.is_department && <span className="tag-dept">Dept</span>}
                   {pendingPhotoCount(l) > 0 && (
@@ -114,7 +114,7 @@ export function Listings() {
                   <div className="muted small">{l.section.replace(/-/g, ' ')}</div>
                   {l.description && <div className="muted small listing-desc">{l.description}</div>}
                 </td>
-                <td>
+                <td data-label="Seller">
                   {l.seller_name || `#${l.seller}`}
                   {l.listed_by && (
                     <div className="muted small" title="Listed by a controller on the farmer's behalf">
@@ -122,12 +122,12 @@ export function Listings() {
                     </div>
                   )}
                 </td>
-                <td>₹{l.proposed_price}</td>
-                <td>{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
-                <td>
+                <td data-label="Proposed">₹{l.proposed_price}</td>
+                <td data-label="Approved">{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
+                <td data-label="Stock">
                   {l.stock_qty} {l.unit_name}
                 </td>
-                <td>
+                <td data-label="Photos">
                   <button
                     className="photo-cell"
                     onClick={() => setManagingPhotos(l)}
@@ -141,7 +141,7 @@ export function Listings() {
                     </span>
                   </button>
                 </td>
-                <td>
+                <td data-label="Status">
                   <span className={`pill pill-${l.status}`}>{statusLabel(l.status)}</span>
                 </td>
                 <td className="row-actions">

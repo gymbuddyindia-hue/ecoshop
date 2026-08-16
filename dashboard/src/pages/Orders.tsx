@@ -248,7 +248,7 @@ export function Orders() {
           <tbody>
             {rows.map((o) => (
               <tr key={o.id}>
-                <td>
+                <td data-label="Order">
                   <strong>#{o.id}</strong>
                   {o.is_void && <span className="tag-void">Written off</span>}
                   {o.is_test && <span className="tag-test">Test</span>}
@@ -262,7 +262,7 @@ export function Orders() {
                     </div>
                   )}
                 </td>
-                <td>
+                <td data-label="Customer">
                   {o.customer_name || `#${o.customer}`}
                   <div className="muted small">{o.customer_phone}</div>
                   {o.address_detail && (
@@ -271,24 +271,24 @@ export function Orders() {
                     </div>
                   )}
                 </td>
-                <td>
+                <td data-label="Items">
                   {o.fulfilments.map((f) => (
                     <SellerLines key={f.id} fulfilment={f} />
                   ))}
                 </td>
-                <td>
+                <td data-label="Total">
                   <strong>₹{o.total}</strong>
                   {Number(o.delivery_charge) > 0 && (
                     <div className="muted small">incl. ₹{o.delivery_charge} delivery</div>
                   )}
                 </td>
-                <td>
+                <td data-label="Payment">
                   <div>{label(PAYMENT_LABELS, o.payment_mode)}</div>
                   <span className={`pill ${paymentPill(o.payment_status)}`}>
                     {label(PAYMENT_STATUS_LABELS, o.payment_status)}
                   </span>
                 </td>
-                <td>
+                <td data-label="Delivery">
                   {o.fulfilments.map((f) => (
                     <div key={f.id} className="delivery-line">
                       <span className={`pill ${deliveryPill(f.delivery_status)}`}>

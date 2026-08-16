@@ -133,23 +133,23 @@ export function DeliveryAreas() {
           <tbody>
             {areas.map((a) => (
               <tr key={a.id}>
-                <td><strong>{a.pincode}</strong></td>
-                <td>{a.place_name || <span className="muted">-</span>}</td>
-                <td>
+                <td data-label="Pincode"><strong>{a.pincode}</strong></td>
+                <td data-label="Place">{a.place_name || <span className="muted">-</span>}</td>
+                <td data-label="Minimum order">
                   {Number(a.minimum_order_value) > 0 ? (
                     `₹${a.minimum_order_value}`
                   ) : (
                     <span className="muted">No minimum</span>
                   )}
                 </td>
-                <td>
+                <td data-label="Delivery charge below it">
                   {Number(a.delivery_charge) > 0 ? (
                     `₹${a.delivery_charge}`
                   ) : (
                     <span className="muted">Free</span>
                   )}
                 </td>
-                <td>
+                <td data-label="Status">
                   <span className={`pill ${a.is_active ? 'pill-live' : 'pill-pulled'}`}>
                     {a.is_active ? 'Delivering' : 'Paused'}
                   </span>

@@ -60,7 +60,7 @@ export function Catalogue() {
             <tbody>
               {(units.data ?? []).map((u) => (
                 <tr key={u.id}>
-                  <td>
+                  <td data-label="Unit">
                     <strong>{u.name}</strong>
                   </td>
                   <td className="row-actions">
@@ -109,12 +109,12 @@ export function Catalogue() {
             <tbody>
               {(items.data ?? []).map((it) => (
                 <tr key={it.id}>
-                  <td>
+                  <td data-label="Item (English)">
                     <strong>{it.name_en}</strong>
                   </td>
-                  <td className="ml">{it.name_ml}</td>
-                  <td>{it.section_name}</td>
-                  <td>{unitName(units.data, it.default_unit)}</td>
+                  <td className="ml" data-label="Malayalam">{it.name_ml}</td>
+                  <td data-label="Section">{it.section_name}</td>
+                  <td data-label="Unit">{unitName(units.data, it.default_unit)}</td>
                 </tr>
               ))}
               {(items.data ?? []).length === 0 && (
