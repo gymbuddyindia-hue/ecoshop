@@ -162,6 +162,7 @@ class CatalogueItemDeletionTests(CatalogueFixtureMixin, APITestCase):
         Listing.objects.create(
             catalogue_item=self.item, seller=self.farmer, unit=self.unit,
             proposed_price=Decimal("40.00"), stock_qty=Decimal("10"),
+            allow_home_delivery=True,
         )
         self.client.force_authenticate(self.primary)
         resp = self.client.delete(self._url())

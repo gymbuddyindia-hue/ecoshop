@@ -3,7 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConfirm } from '../components/Confirm'
 import { api, ApiError, apiList, apiUpload } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { CatalogueItem, Farmer, Listing, ListingStatus } from '../lib/types'
+import type {
+  CatalogueItem,
+  DeliveryOptionFlags,
+  Farmer,
+  Listing,
+  ListingStatus,
+} from '../lib/types'
+import {
+  DeliveryOptionsPicker,
+  hasAnyOption,
+  optionsOf,
+} from './DeliveryOptionsPicker'
 import { Modal } from '../components/Modal'
 import './listings.css'
 import { SearchField, matchesSearch } from '../components/SearchField'
@@ -32,6 +43,7 @@ export function Listings() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ListingStatus | 'all'>('all')
+  const [editingOptions, setEditingOptions] = useState<Listing | null>(null)
   const [approving, setApproving] = useState<Listing | null>(null)
   const [pulling, setPulling] = useState<Listing | null>(null)
   const [managingPhotos, setManagingPhotos] = useState<Listing | null>(null)
@@ -116,6 +128,7 @@ export function Listings() {
               <th>Proposed</th>
               <th>Approved</th>
               <th>Stock</th>
+              <th>Receiving</th>
               <th>Photos</th>
               <th>Status</th>
               <th aria-label="Actions"></th>
@@ -147,6 +160,25 @@ export function Listings() {
                 <td data-label="Approved">{l.approved_price ? `₹${l.approved_price}` : <span className="muted">-</span>}</td>
                 <td data-label="Stock">
                   {l.stock_qty} {l.unit_name}
+                </td>
+                <td data-label="Receiving">
+                  <button
+                    className="receiving-cell"
+                    onClick={() => setEditingOptions(l)}
+                    title="Choose how a customer can receive this"
+                  >
+                    {l.delivery_options.length === 0 ? (
+                      <span className="pill pill-rejected">Not set</span>
+                    ) : (
+                      l.delivery_options.map((m) => (
+                        <span key={m} className="receiving-tag">
+                          {m === 'pickup_farmer' && 'Farm'}
+                          {m === 'pickup_office' && 'Office'}
+                          {m === 'home_delivery' && 'Delivery'}
+                        </span>
+                      ))
+                    )}
+                  </button>
                 </td>
                 <td data-label="Photos">
                   <button
@@ -211,7 +243,7 @@ export function Listings() {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="empty">
+                <td colSpan={9} className="empty">
                   No listings in this view.
                 </td>
               </tr>
@@ -222,6 +254,13 @@ export function Listings() {
 
       {approving && (
         <ApproveModal listing={approving} onClose={() => setApproving(null)} onDone={refresh} />
+      )}
+      {editingOptions && (
+        <DeliveryOptionsModal
+          listing={editingOptions}
+          onClose={() => setEditingOptions(null)}
+          onDone={refresh}
+        />
       )}
       {pulling && (
         <PullModal listing={pulling} onClose={() => setPulling(null)} onDone={refresh} />
@@ -591,11 +630,16 @@ function PhotosModal({ listing, onClose, onDone }: DialogProps) {
 
 function ApproveModal({ listing, onClose, onDone }: DialogProps) {
   const [price, setPrice] = useState(listing.approved_price ?? listing.proposed_price)
+  // Approving is the moment somebody who knows the produce decides how it can
+  // be handed over, so the two are asked together. A listing that went live
+  // without them would be on sale with no way to receive it.
+  const [options, setOptions] = useState<DeliveryOptionFlags>(optionsOf(listing))
+
   const mutation = useMutation({
     mutationFn: () =>
       api(`/api/listings/${listing.id}/approve/`, {
         method: 'POST',
-        body: { approved_price: price },
+        body: { approved_price: price, ...options },
       }),
     onSuccess: () => {
       onDone()
@@ -604,6 +648,7 @@ function ApproveModal({ listing, onClose, onDone }: DialogProps) {
   })
 
   const live = listing.status === 'live'
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
   return (
     <Modal title={live ? 'Re-price listing' : 'Approve & set price'} onClose={onClose}>
       <p className="muted">
@@ -621,13 +666,77 @@ function ApproveModal({ listing, onClose, onDone }: DialogProps) {
           autoFocus
         />
       </label>
-      {mutation.isError && <div className="login-error">Could not save. Check the price.</div>}
+
+      <DeliveryOptionsPicker
+        value={options}
+        onChange={setOptions}
+        sellerName={listing.seller_name}
+        isDepartment={listing.is_department}
+      />
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn btn-primary" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+        <button
+          className="btn btn-primary"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || !hasAnyOption(options)}
+        >
           {live ? 'Update price' : 'Approve & go live'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Changing how a live listing can be handed over, without touching its price.
+ *
+ * This happens on its own: a farmer rings to say they cannot get to town this
+ * week, and three options become one while the price stays exactly where it is.
+ */
+function DeliveryOptionsModal({ listing, onClose, onDone }: DialogProps) {
+  const [options, setOptions] = useState<DeliveryOptionFlags>(optionsOf(listing))
+  const mutation = useMutation({
+    mutationFn: () =>
+      api(`/api/listings/${listing.id}/delivery-options/`, {
+        method: 'POST',
+        body: options,
+      }),
+    onSuccess: () => {
+      onDone()
+      onClose()
+    },
+  })
+  const errorMsg = mutation.error instanceof ApiError ? mutation.error.message : ''
+
+  return (
+    <Modal title={`How can ${listing.item_name} be received?`} onClose={onClose}>
+      <p className="muted">
+        {listing.item_name} from {listing.seller_name}. This changes what customers are
+        offered from now on. Orders already placed keep what was chosen then.
+      </p>
+
+      <DeliveryOptionsPicker
+        value={options}
+        onChange={setOptions}
+        sellerName={listing.seller_name}
+        isDepartment={listing.is_department}
+      />
+
+      {errorMsg && <div className="login-error">{errorMsg}</div>}
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || !hasAnyOption(options)}
+        >
+          Save
         </button>
       </div>
     </Modal>

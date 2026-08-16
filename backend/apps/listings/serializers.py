@@ -60,6 +60,9 @@ class ListingSerializer(serializers.ModelSerializer):
     # Present only when a controller listed on the farmer's behalf.
     listed_by_name = serializers.CharField(source="listed_by.name", read_only=True, default=None)
     unit_name = serializers.CharField(source="unit.name", read_only=True)
+    delivery_options = serializers.ListField(
+        child=serializers.CharField(), read_only=True
+    )
 
     class Meta:
         model = Listing
@@ -69,6 +72,12 @@ class ListingSerializer(serializers.ModelSerializer):
             "item_name",
             "item_name_ml",
             "section",
+            # How this produce can reach a customer. Empty means the controller
+            # has not said yet, and the shop leaves it out entirely.
+            "allow_pickup_farmer",
+            "allow_pickup_office",
+            "allow_home_delivery",
+            "delivery_options",
             "seller",
             "seller_name",
             "listed_by",
@@ -182,12 +191,44 @@ class ListingWriteSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class DeliveryOptionsSerializer(serializers.Serializer):
+    """Which of the three ways this produce may reach a customer.
+
+    A controller sets them per listing, because the answer is per listing: a
+    farmer who cannot travel this week can still sell at the farm gate, and
+    some department stock is collection-only.
+
+    All three false is refused. A listing nobody can receive is not a listing,
+    and saying so here is kinder than letting it sit silently unbuyable.
+    """
+
+    allow_pickup_farmer = serializers.BooleanField()
+    allow_pickup_office = serializers.BooleanField()
+    allow_home_delivery = serializers.BooleanField()
+
+    def validate(self, attrs):
+        if not any(attrs.values()):
+            raise serializers.ValidationError(
+                "Choose at least one way the customer can receive this. With "
+                "none chosen it cannot be sold."
+            )
+        return attrs
+
+
 class ApproveSerializer(serializers.Serializer):
-    """Controller sets the final price and takes the listing live (§5)."""
+    """Controller sets the final price and takes the listing live (§5).
+
+    The delivery options come with it: approving is the moment somebody who
+    knows the produce decides how it can be handed over, and a listing that
+    goes live without them would be on sale with no way to receive it.
+    """
 
     approved_price = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=0, required=False
     )
+    allow_pickup_farmer = serializers.BooleanField(required=False)
+    allow_pickup_office = serializers.BooleanField(required=False)
+    allow_home_delivery = serializers.BooleanField(required=False)
 
     def validate(self, attrs):
         listing: Listing = self.context["listing"]
@@ -197,6 +238,24 @@ class ApproveSerializer(serializers.Serializer):
             )
         # Default to the farmer's proposed price if no override is supplied.
         attrs.setdefault("approved_price", listing.proposed_price)
+
+        # Delivery options are optional on the request but must end up set:
+        # anything already on the listing counts, so re-approving a live listing
+        # to change its price does not force them to be retyped.
+        chosen = {
+            field: attrs.get(field, getattr(listing, field))
+            for field in (
+                "allow_pickup_farmer",
+                "allow_pickup_office",
+                "allow_home_delivery",
+            )
+        }
+        if not any(chosen.values()):
+            raise serializers.ValidationError(
+                "Choose at least one way the customer can receive this before "
+                "putting it on sale."
+            )
+        attrs.update(chosen)
         return attrs
 
 

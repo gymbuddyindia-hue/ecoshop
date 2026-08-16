@@ -10,6 +10,7 @@ from rest_framework import serializers
 from .models import (
     Address,
     DeliveryDistanceBand,
+    DeliveryMethod,
     DeliveryStatus,
     DepartmentUpi,
     Fulfilment,
@@ -96,10 +97,36 @@ class FulfilmentItemsMixin(serializers.ModelSerializer):
 class OrderFulfilmentSerializer(FulfilmentItemsMixin):
     """Fulfilment as seen inside the customer's own order."""
 
+    method_display = serializers.CharField(source="get_method_display", read_only=True)
+    collect_from = serializers.SerializerMethodField()
+
+    def get_collect_from(self, obj: Fulfilment) -> dict | None:
+        """Where to go and who to ring, for produce being collected.
+
+        Only for a farm collection, and only once the office has approved the
+        order. This is the one place Eco-Shop gives a customer a farmer's
+        address, so it is withheld until there is a real, vetted order behind
+        it: before approval the farmer has not even been told it exists.
+        """
+        if obj.method != DeliveryMethod.PICKUP_FARMER:
+            return None
+        if obj.delivery_status == DeliveryStatus.AWAITING_APPROVAL:
+            return None
+        seller = obj.seller
+        return {
+            "name": seller.name or seller.phone,
+            "phone": seller.phone,
+            "address": seller.pickup_address,
+            "pincode": seller.pickup_pincode,
+        }
+
     class Meta:
         model = Fulfilment
         fields = [
             "id", "seller", "seller_name", "delivery_status", "items",
+            # How this part reaches the customer, and, for a farm collection,
+            # where to go. Only filled in once the office has approved.
+            "method", "method_display", "collect_from",
             # Delivery is priced per seller, so the customer can see which part
             # of the order carried which charge rather than one unexplained sum.
             "items_total", "delivery_charge", "distance_km",
@@ -170,6 +197,13 @@ class CheckoutItemSerializer(serializers.Serializer):
     qty = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01")
     )
+    # How the customer wants this particular item handed over. Optional on the
+    # wire so an older app build still works: with one option there is nothing
+    # to choose, and with several the server asks them to pick rather than
+    # guessing. Always checked against the listing, never trusted on its own.
+    method = serializers.ChoiceField(
+        choices=DeliveryMethod.choices, required=False, allow_null=True
+    )
 
 
 class CheckoutSerializer(serializers.Serializer):
@@ -213,6 +247,8 @@ class SellerFulfilmentSerializer(FulfilmentItemsMixin):
     delivery_address = AddressSerializer(source="order.address", read_only=True)
     payment_mode = serializers.CharField(source="order.payment_mode", read_only=True)
     payment_status = serializers.CharField(source="order.payment_status", read_only=True)
+    method_display = serializers.CharField(source="get_method_display", read_only=True)
+    is_collection = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Fulfilment
@@ -222,6 +258,11 @@ class SellerFulfilmentSerializer(FulfilmentItemsMixin):
             "seller",
             "seller_name",
             "delivery_status",
+            # A collection is a different job from a delivery: the seller keeps
+            # it aside and says when it is ready, rather than travelling.
+            "method",
+            "method_display",
+            "is_collection",
             "assigned_to",
             "customer_name",
             "customer_phone",
@@ -269,9 +310,10 @@ class QuoteSerializer(serializers.Serializer):
 
 
 class QuoteSellerSerializer(serializers.Serializer):
-    """One seller's share of a quote: their produce and their own trip."""
+    """One slice of a quote: one seller, one way of handing it over."""
 
     seller_name = serializers.CharField()
+    method = serializers.CharField()
     items_total = serializers.DecimalField(max_digits=12, decimal_places=2)
     delivery_charge = serializers.DecimalField(max_digits=10, decimal_places=2)
     distance_km = serializers.DecimalField(

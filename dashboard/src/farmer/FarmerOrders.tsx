@@ -9,8 +9,30 @@ import { SignOutButton } from '../components/SignOutButton'
 import { SearchField, matchesSearch } from '../components/SearchField'
 import type { DepartmentUpi, FarmerFulfilment } from '../lib/types'
 
-function nextStep(status: string): { label: string; to: string } | null {
-  if (status === 'pending' || status === 'assigned') return { label: 'Start delivery', to: 'out_for_delivery' }
+/**
+ * The next thing this seller can do, which depends on the journey.
+ *
+ * A delivery is started and then completed. A collection is set aside, marked
+ * ready so the customer knows it is worth coming for, and then handed over.
+ * Offering "Start delivery" on produce somebody is coming to fetch would have
+ * the seller telling the customer the wrong story.
+ */
+function nextStep(
+  status: string,
+  isCollection: boolean,
+): { label: string; to: string } | null {
+  if (isCollection) {
+    if (status === 'pending' || status === 'assigned') {
+      return { label: 'Ready to collect', to: 'ready_to_collect' }
+    }
+    if (status === 'ready_to_collect') {
+      return { label: 'Handed over', to: 'delivered' }
+    }
+    return null
+  }
+  if (status === 'pending' || status === 'assigned') {
+    return { label: 'Start delivery', to: 'out_for_delivery' }
+  }
   if (status === 'out_for_delivery') return { label: 'Mark delivered', to: 'delivered' }
   return null
 }
@@ -111,7 +133,7 @@ export function FarmerOrders() {
           <p className="empty-state">No delivery has “{search.trim()}” in it.</p>
         )}
         {shown.map((f) => {
-          const step = nextStep(f.delivery_status)
+          const step = nextStep(f.delivery_status, f.is_collection)
           return (
             <div className="order-card" key={f.id}>
               <div className="head">
@@ -119,6 +141,16 @@ export function FarmerOrders() {
                 <span className={`pill pill-${f.delivery_status === 'delivered' ? 'live' : 'pending'}`}>
                   {f.delivery_status.replace(/_/g, ' ')}
                 </span>
+              </div>
+
+              <div className="method-line">
+                {f.is_collection ? '🧺' : '🚚'} {f.method_display}
+                {f.is_collection && (
+                  <span className="muted small">
+                    {' '}
+                    Keep it aside. Mark it ready when it is, and hand it over when they come.
+                  </span>
+                )}
               </div>
 
               <div style={{ margin: '0.4rem 0' }}>

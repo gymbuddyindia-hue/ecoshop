@@ -57,6 +57,7 @@ class ApprovalFixtureMixin:
             catalogue_item=self.item, seller=self.farmer, unit=self.unit,
             proposed_price=Decimal("40.00"), approved_price=Decimal("40.00"),
             stock_qty=Decimal("100"), status=ListingStatus.LIVE,
+            allow_home_delivery=True,
         )
         self.area = ServiceableArea.objects.get_or_create(
             pincode="676301", defaults={"place_name": "Makkaraparamba", "is_active": True}

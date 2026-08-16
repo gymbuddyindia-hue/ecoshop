@@ -132,6 +132,19 @@ export function Orders() {
                       {it.qty} {it.unit_name} {it.item_name}
                     </div>
                   ))}
+                  <div className="method-line">{f.method_display}</div>
+
+                  {/* Where to go, for produce being collected from a farm. Only
+                      appears once the office has approved the order, which is
+                      the first moment the farmer knows about it either. */}
+                  {f.collect_from && (
+                    <div className="collect-from">
+                      <strong>Collect from {f.collect_from.name}</strong>
+                      <div>{f.collect_from.address}</div>
+                      <div>{f.collect_from.pincode}</div>
+                      <a href={`tel:${f.collect_from.phone}`}>{f.collect_from.phone}</a>
+                    </div>
+                  )}
                   {Number(f.delivery_charge) > 0 ? (
                     <div className="muted small">
                       Delivery from {f.seller_name || 'the seller'}: ₹{f.delivery_charge}

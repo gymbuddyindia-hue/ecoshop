@@ -114,3 +114,64 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* How a listing may be received, and the button that changes it.
+   "Not set" is deliberately loud: that listing is not on sale, and the office
+   needs to see which ones are still waiting on them. */
+.receiving-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.receiving-cell:hover {
+  background: var(--color-surface-2);
+}
+.receiving-tag {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* The three checkboxes, in the approve dialog and on their own. */
+.delivery-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+.delivery-options-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.delivery-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.delivery-option input {
+  margin-top: 0.15rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.delivery-option-hint {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}

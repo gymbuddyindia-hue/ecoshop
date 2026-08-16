@@ -167,6 +167,18 @@ export function Orders() {
     onSuccess: refresh,
   })
 
+  // Produce the customer is coming to fetch needs somebody to say it is
+  // actually there. For office collections that somebody is the office, so the
+  // step lives here as well as on the farmer's phone.
+  const setFulfilmentStatus = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) =>
+      api(`/api/orders/fulfilments/${id}/`, {
+        method: 'PATCH',
+        body: { delivery_status: status },
+      }),
+    onSuccess: refresh,
+  })
+
   const approve = useMutation({
     mutationFn: (order: ControllerOrder) =>
       api(`/api/orders/${order.id}/approve/`, { method: 'POST' }),
@@ -294,7 +306,40 @@ export function Orders() {
                       <span className={`pill ${deliveryPill(f.delivery_status)}`}>
                         {deliveryLabel(f.delivery_status)}
                       </span>
-                      <span className="muted small">{f.seller_name}</span>
+                      <span className="muted small">
+                        {f.seller_name} · {f.method_display}
+                      </span>
+                      {f.method === 'pickup_office' &&
+                        f.delivery_status === 'pending' &&
+                        !o.is_void && (
+                          <button
+                            className="btn-link"
+                            onClick={() =>
+                              setFulfilmentStatus.mutate({
+                                id: f.id,
+                                status: 'ready_to_collect',
+                              })
+                            }
+                            disabled={setFulfilmentStatus.isPending}
+                            title="The produce is on the counter and the customer can come for it"
+                          >
+                            Ready to collect
+                          </button>
+                        )}
+                      {f.is_collection &&
+                        f.delivery_status === 'ready_to_collect' &&
+                        !o.is_void && (
+                          <button
+                            className="btn-link"
+                            onClick={() =>
+                              setFulfilmentStatus.mutate({ id: f.id, status: 'delivered' })
+                            }
+                            disabled={setFulfilmentStatus.isPending}
+                            title="The customer has taken it"
+                          >
+                            Handed over
+                          </button>
+                        )}
                       {f.delivery_status === 'delivered' && !o.is_void && (
                         <button
                           className="btn-link-danger"

@@ -64,6 +64,7 @@ class LedgerFixtureMixin:
             approved_price=Decimal("40.00"),
             stock_qty=Decimal("100"),
             status=ListingStatus.LIVE,
+            allow_home_delivery=True,
         )
         self.ratio = CommissionRatio.objects.create(
             department_pct=10,

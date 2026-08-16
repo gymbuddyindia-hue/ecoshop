@@ -39,6 +39,28 @@ class FulfilmentMethod(models.TextChoices):
     PICKUP = "pickup", "Collected by the customer"
 
 
+class DeliveryMethod(models.TextChoices):
+    """How one particular item gets from its seller to the customer.
+
+    Chosen per item at checkout, from what the controller allowed on that
+    listing. Per item rather than per order because availability is per item:
+    a farmer who cannot travel this week can still sell at the farm gate while
+    the department delivers its own stock to the same customer on the same day.
+
+    Only home delivery ever carries a charge. Nobody is travelling for the
+    customer on a collection, so there is nothing to charge for.
+    """
+
+    PICKUP_FARMER = "pickup_farmer", "Collect from the farmer"
+    PICKUP_OFFICE = "pickup_office", "Collect from the Eco-Shop"
+    HOME_DELIVERY = "home_delivery", "Delivered to your address"
+
+
+# The two that cost nothing and need no serviceable pincode, because the
+# customer is the one travelling.
+PICKUP_METHODS = frozenset({DeliveryMethod.PICKUP_FARMER, DeliveryMethod.PICKUP_OFFICE})
+
+
 class DeliveryStatus(models.TextChoices):
     # Where every fulfilment starts. The office vets an order before the seller
     # is told it exists, so nothing reaches a farmer unchecked.
@@ -46,6 +68,10 @@ class DeliveryStatus(models.TextChoices):
     PENDING = "pending", "Pending"
     ASSIGNED = "assigned", "Assigned"
     OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
+    # Collections only: the produce is where the customer was told it would be.
+    # Without this a customer has no way of knowing whether it is worth the
+    # journey, which is the whole risk of a collection.
+    READY_TO_COLLECT = "ready_to_collect", "Ready to collect"
     DELIVERED = "delivered", "Delivered"
     CANCELLED = "cancelled", "Cancelled"
 
@@ -161,13 +187,27 @@ class Order(models.Model):
 
 
 class Fulfilment(models.Model):
-    """One slice of an order belonging to a single seller."""
+    """One slice of an order: one seller, one way of handing it over.
+
+    Split by both, not by seller alone. A farmer can sell a customer beans to
+    be collected at the farm and tomatoes to be delivered in the same basket,
+    and those are two different journeys with two different costs and two
+    different moments of completion. Grouping them together would mean one of
+    them was always described wrongly.
+    """
 
     order = models.ForeignKey(
         Order, on_delete=models.CASCADE, related_name="fulfilments"
     )
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="fulfilments"
+    )
+    # How this slice reaches the customer. Chosen by them at checkout from what
+    # the controller allowed on each listing.
+    method = models.CharField(
+        max_length=20,
+        choices=DeliveryMethod.choices,
+        default=DeliveryMethod.HOME_DELIVERY,
     )
     delivery_status = models.CharField(
         max_length=20,
@@ -205,6 +245,11 @@ class Fulfilment(models.Model):
 
     def __str__(self) -> str:
         return f"Fulfilment of order #{self.order_id} for {self.seller}"
+
+    @property
+    def is_collection(self) -> bool:
+        """Whether the customer is coming to it, rather than it going to them."""
+        return self.method in PICKUP_METHODS
 
 
 class OrderItem(models.Model):

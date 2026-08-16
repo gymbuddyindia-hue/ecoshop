@@ -24,7 +24,9 @@ from apps.notifications.services import (
 
 from .distance import distance_between_areas
 from .models import (
+    PICKUP_METHODS,
     DeliveryDistanceBand,
+    DeliveryMethod,
     DeliveryStatus,
     Fulfilment,
     FulfilmentMethod,
@@ -52,20 +54,26 @@ def _money(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_MONEY, rounding=ROUND_HALF_UP)
 
 
-def price_seller_delivery(*, seller, seller_total: Decimal, destination):
-    """What one seller's trip costs, and how far it is. Changes nothing.
+def price_seller_delivery(
+    *, seller, seller_total: Decimal, destination, method=None, is_department=False
+):
+    """What one slice of an order costs to hand over, and how far it travels.
 
-    Two pricing routes, and which one applies depends on the seller:
+    Three routes, and which applies depends on who is selling and how:
 
-    - A farmer with a pickup pincode, where both ends have coordinates and the
-      department has a band covering the distance, is priced by that distance.
-      This is the point of the whole feature: a farmer 2 km away and one 30 km
-      away are two different journeys.
-    - Everyone else falls back to the destination pincode's own terms, which is
-      exactly how the whole system priced delivery before. That covers the
-      department's own stock (its shop does not move, so its pincode already
-      says what the trip costs) and any farmer whose address is not filled in
-      yet, so nothing breaks while the addresses are still being collected.
+    - **A collection costs nothing.** The customer is the one travelling, so
+      there is nothing to charge for and no pincode to be serviceable.
+    - **The department's own stock is priced by the customer's pincode.** The
+      office does not move, so where the customer lives is the whole story.
+      Never by distance, even if somebody puts a pickup pincode on an office
+      account: that would silently start charging office stock by a rule meant
+      for farmers.
+    - **A farmer's produce delivered home is priced by distance**, when their
+      pickup pincode and the destination both have coordinates and a band
+      covers the gap. This is the point of distance pricing: a farmer 2 km away
+      and one 30 km away are two different journeys. With no coordinates to go
+      on it falls back to the destination pincode's terms, so nothing breaks
+      while addresses are still being collected.
 
     Each seller's minimum spend is judged against their own produce total, not
     the order's. Reaching free delivery on a big order from one farmer should
@@ -78,13 +86,17 @@ def price_seller_delivery(*, seller, seller_total: Decimal, destination):
 
     Returns (charge, distance_km); distance is None when it did not apply.
     """
+    if method is not None and method in PICKUP_METHODS:
+        return Decimal("0.00"), None
+
     charge = Decimal("0.00")
     km = None
 
     origin = None
-    pickup = (getattr(seller, "pickup_pincode", "") or "").strip()
-    if pickup:
-        origin = ServiceableArea.objects.filter(pincode=pickup).first()
+    if not is_department:
+        pickup = (getattr(seller, "pickup_pincode", "") or "").strip()
+        if pickup:
+            origin = ServiceableArea.objects.filter(pincode=pickup).first()
 
     if origin is not None and destination is not None:
         km = distance_between_areas(origin, destination)
@@ -101,18 +113,25 @@ def price_seller_delivery(*, seller, seller_total: Decimal, destination):
 
 
 def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
-    """Work out and store each seller's delivery charge. Returns their sum."""
+    """Work out and store what each slice costs to hand over. Returns the sum."""
     total = Decimal("0.00")
 
     for fulfilment in fulfilments:
+        items = list(fulfilment.items.all())
         seller_total = _money(
-            sum(
-                (item.line_total for item in fulfilment.items.all()),
-                start=Decimal("0.00"),
-            )
+            sum((item.line_total for item in items), start=Decimal("0.00"))
         )
+        # Department stock is priced by pincode, never by distance. Taken from
+        # the listing rather than the account, because that is where the fact
+        # lives and it cannot drift.
+        is_department = any(item.listing.is_department for item in items)
+
         charge, km = price_seller_delivery(
-            seller=fulfilment.seller, seller_total=seller_total, destination=area
+            seller=fulfilment.seller,
+            seller_total=seller_total,
+            destination=area,
+            method=fulfilment.method,
+            is_department=is_department,
         )
 
         fulfilment.items_total = seller_total
@@ -124,6 +143,50 @@ def _price_fulfilment_deliveries(fulfilments, *, area) -> Decimal:
         total += fulfilment.delivery_charge
 
     return _money(total)
+
+
+def resolve_delivery_method(
+    listing, requested: str | None, order_preference: str | None = None
+) -> str:
+    """The method to use for one cart line, checked against what is allowed.
+
+    The customer's phone proposes; the listing decides. A cart can sit for days
+    while a controller changes what is possible, so what was offered when the
+    item went in is never trusted at checkout.
+
+    `order_preference` is the old whole-order "delivery or pickup" field. An app
+    build still sending only that, with no per-item choice, meant collection for
+    the whole order, so it is honoured where the listing allows a collection.
+    An explicit per-item choice always wins over it.
+    """
+    allowed = listing.delivery_options
+    name = listing.catalogue_item.name_en
+
+    if not allowed:
+        raise ValidationError(
+            f"'{name}' has no collection or delivery arranged yet, so it cannot "
+            "be bought. Please tell the office."
+        )
+
+    if requested is not None:
+        if requested not in allowed:
+            raise ValidationError(
+                f"'{name}' cannot be received that way. Please choose again."
+            )
+        return requested
+
+    # Nothing said for this line. An older client asking for a pickup order gets
+    # a pickup where one is possible, rather than being silently charged for a
+    # delivery it never asked for.
+    if order_preference == FulfilmentMethod.PICKUP:
+        for option in (DeliveryMethod.PICKUP_OFFICE, DeliveryMethod.PICKUP_FARMER):
+            if option in allowed:
+                return option
+
+    # One option means there is nothing to choose and we can get on with it.
+    if len(allowed) == 1:
+        return allowed[0]
+    raise ValidationError(f"Please choose how you want to receive '{name}'.")
 
 
 def quote_order(*, customer, address, items, fulfilment_method=FulfilmentMethod.DELIVERY):
@@ -148,32 +211,25 @@ def quote_order(*, customer, address, items, fulfilment_method=FulfilmentMethod.
     if not items:
         raise ValidationError("Your cart is empty.")
 
-    is_delivery = fulfilment_method == FulfilmentMethod.DELIVERY
-    area = None
-    if is_delivery:
-        area = ServiceableArea.objects.filter(
-            pincode=address.pincode, is_active=True
-        ).first()
-        if area is None:
-            raise ValidationError(
-                f"We do not deliver to pincode {address.pincode} yet. "
-                "Please choose a serviceable delivery address."
-            )
-
     wanted: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+    asked_method: dict[int, str | None] = {}
     for entry in items:
-        wanted[int(entry["listing"])] += Decimal(entry["qty"])
+        listing_id = int(entry["listing"])
+        wanted[listing_id] += Decimal(entry["qty"])
+        asked_method.setdefault(listing_id, entry.get("method"))
 
     listings = {
         listing.id: listing
-        for listing in Listing.objects.select_related("seller", "catalogue_item").filter(
-            id__in=wanted.keys()
-        )
+        for listing in Listing.objects.select_related(
+            "seller", "catalogue_item"
+        ).filter(id__in=wanted.keys())
     }
 
-    # Group by seller, because delivery is one trip per seller.
-    per_seller: dict[int, dict] = {}
+    # Grouped by seller AND method, exactly as checkout will group it, so the
+    # figure quoted is the figure charged.
+    slices: dict[tuple[int, str], dict] = {}
     items_total = Decimal("0.00")
+    wants_delivery = False
 
     for listing_id in sorted(wanted):
         listing = listings.get(listing_id)
@@ -182,28 +238,63 @@ def quote_order(*, customer, address, items, fulfilment_method=FulfilmentMethod.
             # stop the customer seeing what the rest of it costs; checkout will
             # say so plainly when they try to buy it.
             continue
+        options = listing.delivery_options
+        if not options:
+            continue
+        requested = asked_method.get(listing_id)
+        if requested in options:
+            method = requested
+        elif fulfilment_method == FulfilmentMethod.PICKUP and (
+            set(options) & set(PICKUP_METHODS)
+        ):
+            method = next(m for m in options if m in PICKUP_METHODS)
+        else:
+            method = options[0]
+        if method == DeliveryMethod.HOME_DELIVERY:
+            wants_delivery = True
+
         line_total = _money(listing.approved_price * wanted[listing_id])
-        seller = per_seller.setdefault(
-            listing.seller_id,
-            {"seller": listing.seller, "items_total": Decimal("0.00")},
+        entry = slices.setdefault(
+            (listing.seller_id, method),
+            {
+                "seller": listing.seller,
+                "method": method,
+                "items_total": Decimal("0.00"),
+                "is_department": False,
+            },
         )
-        seller["items_total"] += line_total
+        entry["items_total"] += line_total
+        entry["is_department"] = entry["is_department"] or listing.is_department
         items_total += line_total
+
+    # Only needed if something is actually being delivered.
+    area = None
+    if wants_delivery:
+        area = ServiceableArea.objects.filter(
+            pincode=address.pincode, is_active=True
+        ).first()
+        if area is None:
+            raise ValidationError(
+                f"We do not deliver to pincode {address.pincode} yet. Choose "
+                "another address, or collect those items instead."
+            )
 
     delivery_total = Decimal("0.00")
     sellers = []
-    for entry in per_seller.values():
+    for entry in slices.values():
         seller_total = _money(entry["items_total"])
-        charge = Decimal("0.00")
-        km = None
-        if is_delivery:
-            charge, km = price_seller_delivery(
-                seller=entry["seller"], seller_total=seller_total, destination=area
-            )
+        charge, km = price_seller_delivery(
+            seller=entry["seller"],
+            seller_total=seller_total,
+            destination=area,
+            method=entry["method"],
+            is_department=entry["is_department"],
+        )
         delivery_total += charge
         sellers.append(
             {
                 "seller_name": entry["seller"].name or entry["seller"].phone,
+                "method": entry["method"],
                 "items_total": seller_total,
                 "delivery_charge": charge,
                 "distance_km": km,
@@ -226,34 +317,31 @@ def create_order(
 ):
     """Create an order from cart items.
 
-    items: list of {"listing": <int id>, "qty": <Decimal>}. Duplicate listing ids
-    are merged. Raises ValidationError on any empty cart, unavailable listing, or
-    insufficient stock — and rolls the whole thing back.
+    items: list of {"listing": <int id>, "qty": <Decimal>, "method": <str>}.
+    Duplicate listing ids are merged. Raises ValidationError on any empty cart,
+    unavailable listing, disallowed method, or insufficient stock, and rolls the
+    whole thing back.
 
-    A delivered order must go to a serviceable pincode and may carry that
-    pincode's delivery charge. A collected order skips both: nobody is
-    travelling, so no area has to be serviceable and nothing is charged.
+    Each line carries how the customer wants that item handed over, chosen from
+    what the controller allowed on that listing. Lines are then grouped into one
+    fulfilment per seller AND method, because a farmer selling one thing for
+    collection at the farm and another for delivery is making two journeys.
+
+    Only home delivery needs a serviceable pincode, and only home delivery is
+    charged for. A collection needs neither: the customer is the one travelling.
     """
     if not items:
         raise ValidationError("Your cart is empty.")
 
-    is_delivery = fulfilment_method == FulfilmentMethod.DELIVERY
-    area = None
-    if is_delivery:
-        # Only deliver to serviceable pincodes (§Phase 7).
-        area = ServiceableArea.objects.filter(
-            pincode=address.pincode, is_active=True
-        ).first()
-        if area is None:
-            raise ValidationError(
-                f"We do not deliver to pincode {address.pincode} yet. "
-                "Please choose a serviceable delivery address."
-            )
-
     # Merge duplicate lines so stock is checked against the cumulative quantity.
+    # The method rides along on the line, so the same listing asked for twice
+    # in two different ways is two entries, not one.
     wanted: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+    asked_method: dict[int, str | None] = {}
     for entry in items:
-        wanted[int(entry["listing"])] += Decimal(entry["qty"])
+        listing_id = int(entry["listing"])
+        wanted[listing_id] += Decimal(entry["qty"])
+        asked_method.setdefault(listing_id, entry.get("method"))
 
     # Lock the listings for the duration of the transaction.
     listings = {
@@ -273,8 +361,11 @@ def create_order(
         is_test=customer.is_test_account,
     )
 
-    fulfilments: dict[int, Fulfilment] = {}
+    fulfilments: dict[tuple[int, str], Fulfilment] = {}
     total = Decimal("0.00")
+    # Set as soon as one line asks to be delivered; only then does the pincode
+    # have to be serviceable.
+    wants_delivery = False
 
     # Deterministic order keeps results stable and tests predictable.
     for listing_id in sorted(wanted):
@@ -301,13 +392,24 @@ def create_order(
                 f"'{listing.catalogue_item.name_en}' left."
             )
 
+        method = resolve_delivery_method(
+            listing, asked_method.get(listing_id), fulfilment_method
+        )
+        if method == DeliveryMethod.HOME_DELIVERY:
+            wants_delivery = True
+
         price = listing.approved_price
         line_total = _money(price * qty)
 
-        fulfilment = fulfilments.get(listing.seller_id)
+        # One slice per seller AND method: two ways of handing over the same
+        # farmer's produce are two journeys, priced and completed separately.
+        key = (listing.seller_id, method)
+        fulfilment = fulfilments.get(key)
         if fulfilment is None:
-            fulfilment = Fulfilment.objects.create(order=order, seller_id=listing.seller_id)
-            fulfilments[listing.seller_id] = fulfilment
+            fulfilment = Fulfilment.objects.create(
+                order=order, seller_id=listing.seller_id, method=method
+            )
+            fulfilments[key] = fulfilment
 
         OrderItem.objects.create(
             fulfilment=fulfilment,
@@ -324,15 +426,27 @@ def create_order(
 
         total += line_total
 
-    # Delivery is priced per seller, then added up. Each seller makes their own
-    # trip, so one flat charge for the whole order would either overcharge the
+    # A serviceable pincode is required only if something is actually being
+    # delivered. An order collected entirely from the farm and the office can
+    # go to an address anywhere.
+    area = None
+    if wants_delivery:
+        area = ServiceableArea.objects.filter(
+            pincode=address.pincode, is_active=True
+        ).first()
+        if area is None:
+            raise ValidationError(
+                f"We do not deliver to pincode {address.pincode} yet. Choose "
+                "another address, or collect those items instead."
+            )
+
+    # Delivery is priced per slice, then added up. Each journey is charged for
+    # itself, so one flat charge for the whole order would either overcharge the
     # near farmer or undercharge the far one. Computed here from saved records
     # rather than taken from the client: what a customer is charged is never
     # something their phone gets to decide.
     items_total = _money(total)
-    delivery_total = Decimal("0.00")
-    if is_delivery:
-        delivery_total = _price_fulfilment_deliveries(fulfilments.values(), area=area)
+    delivery_total = _price_fulfilment_deliveries(fulfilments.values(), area=area)
 
     order.items_total = items_total
     order.delivery_charge = _money(delivery_total)

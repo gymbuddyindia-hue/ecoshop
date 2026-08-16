@@ -78,6 +78,7 @@ class ListingFixtureMixin:
             approved_price=Decimal(approved) if approved is not None else None,
             stock_qty=Decimal(stock),
             status=status_,
+            allow_home_delivery=True,
         )
 
     def payload(self, item=None):
@@ -200,7 +201,7 @@ class ListingLifecycleTests(ListingFixtureMixin, APITestCase):
         self.client.force_authenticate(self.secondary)
         resp = self.client.post(
             reverse("listings:listing-approve", args=[listing.id]),
-            {"approved_price": "45.00"},
+            {"approved_price": "45.00", "allow_home_delivery": True},
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         listing.refresh_from_db()
@@ -210,9 +211,24 @@ class ListingLifecycleTests(ListingFixtureMixin, APITestCase):
     def test_approve_defaults_to_proposed_price(self):
         listing = self.make_listing()
         self.client.force_authenticate(self.secondary)
-        self.client.post(reverse("listings:listing-approve", args=[listing.id]), {})
+        self.client.post(
+            reverse("listings:listing-approve", args=[listing.id]),
+            {"allow_home_delivery": True},
+        )
         listing.refresh_from_db()
         self.assertEqual(listing.approved_price, Decimal("40.00"))
+
+    def test_a_listing_cannot_go_live_with_no_way_to_receive_it(self):
+        """The point of the whole feature: on sale means somebody can get it."""
+        listing = self.make_listing()
+        self.client.force_authenticate(self.secondary)
+        resp = self.client.post(
+            reverse("listings:listing-approve", args=[listing.id]),
+            {"approved_price": "45.00"},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, ListingStatus.PENDING)
 
     def test_farmer_cannot_approve(self):
         listing = self.make_listing()
@@ -320,6 +336,7 @@ class PriceHintTests(ListingFixtureMixin, APITestCase):
             catalogue_item=self.item, seller=self.secondary, unit=self.unit,
             proposed_price=Decimal("60.00"), approved_price=Decimal("60.00"),
             stock_qty=Decimal("10"), status=ListingStatus.LIVE, is_department=True,
+            allow_home_delivery=True,
         )
         self.client.force_authenticate(self.farmer)
         resp = self.client.get(self._url(self.item))
@@ -334,6 +351,7 @@ class PriceHintTests(ListingFixtureMixin, APITestCase):
             catalogue_item=self.item, seller=self.secondary, unit=self.unit,
             proposed_price=Decimal("60.00"), approved_price=Decimal("60.00"),
             stock_qty=Decimal("10"), status=ListingStatus.LIVE, is_department=True,
+            allow_home_delivery=True,
         )
         self.client.force_authenticate(self.farmer)
         resp = self.client.get(self._url(self.item))
@@ -389,7 +407,7 @@ class StockVisibilityTests(ListingFixtureMixin, APITestCase):
         self.client.force_authenticate(self.secondary)
         resp = self.client.post(
             reverse("listings:listing-approve", args=[pending.id]),
-            {"approved_price": "40.00"},
+            {"approved_price": "40.00", "allow_home_delivery": True},
         )
         self.assertEqual(Decimal(resp.data["stock_qty"]), Decimal("7"))
 
@@ -723,6 +741,7 @@ class MalayalamNameTests(APITestCase):
             catalogue_item=item, seller=self.controller, unit=self.unit,
             proposed_price=Decimal("30.00"), approved_price=Decimal("30.00"),
             stock_qty=Decimal("10"), status=ListingStatus.LIVE,
+            allow_home_delivery=True,
         )
 
     def test_a_shopper_is_given_the_malayalam_name(self):

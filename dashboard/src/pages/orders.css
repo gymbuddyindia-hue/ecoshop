@@ -123,3 +123,26 @@
   padding: 0.7rem 0.8rem;
   font-weight: 550;
 }
+
+/* A quiet action beside a delivery status: ready to collect, handed over.
+   Same weight as Undo delivery, because they share a column and none of them
+   should compete with the row's main buttons. */
+.btn-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.btn-link:hover,
+.btn-link:focus-visible {
+  text-decoration: none;
+  opacity: 0.8;
+}
+.btn-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

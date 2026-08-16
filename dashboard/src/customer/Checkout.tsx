@@ -4,12 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiList, ApiError } from '../lib/api'
 import { useCart } from './cart'
 import { AddressForm } from '../account/AddressBook'
-import type {
-  Address,
-  CustomerOrder,
-  FulfilmentMethod,
-  Quote,
-  ServiceableArea,
+import {
+  DELIVERY_METHOD_LABELS,
+  type Address,
+  type CustomerOrder,
+  type FulfilmentMethod,
+  type Quote,
+  type ServiceableArea,
 } from '../lib/types'
 
 function paymentModes(isDelivery: boolean): { value: string; label: string }[] {
@@ -38,7 +39,6 @@ export function Checkout() {
 
   const [selected, setSelected] = useState<number | null>(null)
   const [mode, setMode] = useState('cod_cash')
-  const [method, setMethod] = useState<FulfilmentMethod>('delivery')
   const [adding, setAdding] = useState(false)
   const [placed, setPlaced] = useState<CustomerOrder | null>(null)
   const [error, setError] = useState('')
@@ -62,6 +62,13 @@ export function Checkout() {
     }
   }, [addresses.data, selected])
 
+  // Each item carries its own way of being handed over now, chosen in the cart.
+  // The order still records one overall method for the office's records, so it
+  // is derived rather than asked again: anything being delivered makes the
+  // order a delivery.
+  const anyDelivered = lines.some((l) => l.method === 'home_delivery')
+  const method: FulfilmentMethod = anyDelivered ? 'delivery' : 'pickup'
+
   // What this cart really costs, delivery included, answered by the server.
   //
   // Produce sold by a farmer is priced by how far that farmer is from this
@@ -75,7 +82,7 @@ export function Checkout() {
       'quote',
       selected,
       method,
-      lines.map((l) => `${l.listing.id}:${l.qty}`).join(','),
+      lines.map((l) => `${l.listing.id}:${l.qty}:${l.method}`).join(','),
     ],
     queryFn: () =>
       api<Quote>('/api/orders/quote/', {
@@ -83,7 +90,11 @@ export function Checkout() {
         body: {
           address: selected,
           fulfilment_method: method,
-          items: lines.map((l) => ({ listing: l.listing.id, qty: String(l.qty) })),
+          items: lines.map((l) => ({
+            listing: l.listing.id,
+            qty: String(l.qty),
+            method: l.method,
+          })),
         },
       }),
     enabled: selected !== null && lines.length > 0,
@@ -97,7 +108,11 @@ export function Checkout() {
           address: selected,
           payment_mode: mode,
           fulfilment_method: method,
-          items: lines.map((l) => ({ listing: l.listing.id, qty: String(l.qty) })),
+          items: lines.map((l) => ({
+            listing: l.listing.id,
+            qty: String(l.qty),
+            method: l.method,
+          })),
         },
       }),
     onSuccess: (order) => {
@@ -155,31 +170,23 @@ export function Checkout() {
       </header>
 
       <main className="shop-body">
-        <h3>How would you like it?</h3>
-        <label className={`radio-row${isDelivery ? ' selected' : ''}`}>
-          <input
-            type="radio"
-            name="method"
-            checked={isDelivery}
-            onChange={() => setMethod('delivery')}
-          />
-          <div>
-            <strong>Deliver it to me</strong>
-            <div className="muted">Brought to your address.</div>
-          </div>
-        </label>
-        <label className={`radio-row${!isDelivery ? ' selected' : ''}`}>
-          <input
-            type="radio"
-            name="method"
-            checked={!isDelivery}
-            onChange={() => setMethod('pickup')}
-          />
-          <div>
-            <strong>I will collect it myself</strong>
-            <div className="muted">No delivery charge. The office tells you when it is ready.</div>
-          </div>
-        </label>
+        <h3>How you will receive these</h3>
+        {/* Chosen per item back in the cart, because a farmer who cannot travel
+            and the office delivering its own stock can be in one basket. Shown
+            again here so nothing at the door is a surprise. */}
+        <div className="receive-summary">
+          {lines.map((l) => (
+            <div className="receive-line" key={l.listing.id}>
+              <span>
+                {l.qty} {l.listing.unit_name} {l.listing.item_name}
+              </span>
+              <strong>{DELIVERY_METHOD_LABELS[l.method]}</strong>
+            </div>
+          ))}
+          <button className="btn btn-ghost btn-sm" onClick={() => nav('/cart')}>
+            Change in the cart
+          </button>
+        </div>
 
         <h3 style={{ marginTop: '1.4rem' }}>
           {isDelivery ? 'Delivery address' : 'Your contact details'}

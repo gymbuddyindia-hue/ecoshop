@@ -20,10 +20,25 @@ export interface OrderItemView {
   line_total: string
 }
 
+/** Where to go and who to ring, when produce is collected from a farmer. */
+export interface CollectFrom {
+  name: string
+  phone: string
+  address: string
+  pincode: string
+}
+
 export interface OrderFulfilment {
   id: number
   seller_name: string
   delivery_status: string
+  /** How this part of the order reaches the customer. */
+  method: DeliveryMethod
+  method_display: string
+  /** Only for a farm collection, and only once the office has approved. */
+  collect_from: CollectFrom | null
+  /** Whether the customer is coming to it, rather than it going to them. */
+  is_collection?: boolean
   items: OrderItemView[]
   /** This seller's own produce total, and the charge for their own trip.
    *  Delivery is priced per seller, so these do not repeat the order total. */
@@ -38,6 +53,7 @@ export type FulfilmentMethod = 'delivery' | 'pickup'
 /** One seller's share of a checkout quote: their produce and their own trip. */
 export interface QuoteSeller {
   seller_name: string
+  method: DeliveryMethod
   items_total: string
   delivery_charge: string
   /** How far this seller is from the address, when distance pricing applied. */
@@ -124,12 +140,29 @@ export interface PendingPhoto {
   created_at: string
 }
 
-export interface Listing {
+/** How a customer may receive one particular listing. Set by a controller. */
+export type DeliveryMethod = 'pickup_farmer' | 'pickup_office' | 'home_delivery'
+
+export interface DeliveryOptionFlags {
+  allow_pickup_farmer: boolean
+  allow_pickup_office: boolean
+  allow_home_delivery: boolean
+}
+
+export const DELIVERY_METHOD_LABELS: Record<DeliveryMethod, string> = {
+  pickup_farmer: 'Collect from the farmer',
+  pickup_office: 'Collect from the Eco-Shop',
+  home_delivery: 'Delivered to you',
+}
+
+export interface Listing extends DeliveryOptionFlags {
   id: number
   catalogue_item: number
   item_name: string
   /** The Malayalam name, shown under the English one. Blank if not filled in. */
   item_name_ml: string
+  /** The ways this may be received, as the server computed them. */
+  delivery_options: DeliveryMethod[]
   section: string
   seller: number
   seller_name: string
@@ -245,6 +278,10 @@ export interface FarmerFulfilment {
   id: number
   order: number
   delivery_status: string
+  /** How this part reaches the customer, and whether they are coming to it. */
+  method: DeliveryMethod
+  method_display: string
+  is_collection: boolean
   customer_name: string
   customer_phone: string
   delivery_address: Address | null

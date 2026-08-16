@@ -64,6 +64,7 @@ class OrderNotificationFixture:
             proposed_price=Decimal(price), approved_price=Decimal(price),
             stock_qty=Decimal("100"), status=ListingStatus.LIVE,
             is_department=is_department,
+            allow_home_delivery=True,
         )
 
     def place_order(self, listings=None):

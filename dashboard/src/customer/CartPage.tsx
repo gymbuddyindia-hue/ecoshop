@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCart, priceOf } from './cart'
 import { availableWhole, checkQuantity, shortfallMessage } from './stock'
-import type { Listing } from '../lib/types'
+import { DELIVERY_METHOD_LABELS, type DeliveryMethod, type Listing } from '../lib/types'
 
 export function Cart() {
   const nav = useNavigate()
-  const { lines, setQty, total } = useCart()
+  const { lines, setQty, setMethod, total } = useCart()
   const [limit, setLimit] = useState('')
   const [busy, setBusy] = useState<number | null>(null)
 
@@ -43,7 +43,7 @@ export function Cart() {
           </div>
         ) : (
           <>
-            {lines.map(({ listing, qty }) => (
+            {lines.map(({ listing, qty, method }) => (
               <div className="cart-line" key={listing.id}>
                 <div className="grow">
                   <strong>{listing.item_name}</strong>
@@ -53,6 +53,32 @@ export function Cart() {
                   <div className="muted">
                     ₹{listing.approved_price ?? listing.proposed_price} / {listing.unit_name}
                   </div>
+
+                  {/* How this item comes to them, asked per item because the
+                      answer is per item. With one option there is nothing to
+                      choose and it is stated rather than asked. */}
+                  {listing.delivery_options.length > 1 ? (
+                    <label className="line-method">
+                      <span className="muted small">How do you want this?</span>
+                      <select
+                        className="input"
+                        value={method}
+                        onChange={(e) =>
+                          setMethod(listing.id, e.target.value as DeliveryMethod)
+                        }
+                      >
+                        {listing.delivery_options.map((m) => (
+                          <option key={m} value={m}>
+                            {DELIVERY_METHOD_LABELS[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <div className="muted small">
+                      {DELIVERY_METHOD_LABELS[listing.delivery_options[0] ?? method]}
+                    </div>
+                  )}
                 </div>
                 <div className="stepper">
                   <button

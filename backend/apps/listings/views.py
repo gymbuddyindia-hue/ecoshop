@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Avg
+from django.db.models import Avg, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -26,6 +26,7 @@ from .exports import build_inventory_workbook
 from .models import MAX_PHOTOS_PER_LISTING, Listing, ListingPhoto, ListingStatus
 from .serializers import (
     ApproveSerializer,
+    DeliveryOptionsSerializer,
     ListingPhotoSerializer,
     ListingSerializer,
     ListingWriteSerializer,
@@ -42,6 +43,7 @@ CONTROLLER_ACTIONS = {
     # The Excel file is the same stock figures and the same prices, so it is
     # locked to the same people as the page it comes from.
     "inventory_excel",
+    "delivery_options",
     "pending_photos",
     "approve_photo",
     "reject_photo",
@@ -124,6 +126,14 @@ class ListingViewSet(viewsets.ModelViewSet):
             # match nothing; it is here because the cost of being wrong is a
             # customer buying from someone who cannot see or deliver the order.
             base = base.filter(seller__is_active=True)
+            # And never offer produce with no agreed way of reaching anyone.
+            # A controller sets that per listing; until they do, it is not for
+            # sale, because an order for it could not be fulfilled.
+            base = base.filter(
+                Q(allow_pickup_farmer=True)
+                | Q(allow_pickup_office=True)
+                | Q(allow_home_delivery=True)
+            )
 
         section = self.request.query_params.get("section")
         if section:
@@ -202,9 +212,52 @@ class ListingViewSet(viewsets.ModelViewSet):
         listing = self.get_object()
         serializer = ApproveSerializer(data=request.data, context={"listing": listing})
         serializer.is_valid(raise_exception=True)
-        listing.approved_price = serializer.validated_data["approved_price"]
+        data = serializer.validated_data
+
+        listing.approved_price = data["approved_price"]
+        listing.allow_pickup_farmer = data["allow_pickup_farmer"]
+        listing.allow_pickup_office = data["allow_pickup_office"]
+        listing.allow_home_delivery = data["allow_home_delivery"]
         listing.status = ListingStatus.LIVE
-        listing.save(update_fields=["approved_price", "status", "updated_at"])
+        listing.save(
+            update_fields=[
+                "approved_price",
+                "allow_pickup_farmer",
+                "allow_pickup_office",
+                "allow_home_delivery",
+                "status",
+                "updated_at",
+            ]
+        )
+        return Response(
+            ListingSerializer(listing, context=self.get_serializer_context()).data
+        )
+
+    @action(detail=True, methods=["post"], url_path="delivery-options")
+    def delivery_options(self, request, pk=None):
+        """Change how an already-live listing can be handed over.
+
+        Separate from approve because it changes on its own: a farmer rings to
+        say they cannot get to town this week, and the listing goes from three
+        options to one without anybody touching the price.
+
+        Not gated on the Primary Controller. It takes nothing away from anyone
+        permanently and no money moves; it is the operational fact of what is
+        possible today, and the office needs to be able to say so at once.
+        """
+        listing = self.get_object()
+        serializer = DeliveryOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        for field, value in serializer.validated_data.items():
+            setattr(listing, field, value)
+        listing.save(
+            update_fields=[
+                "allow_pickup_farmer",
+                "allow_pickup_office",
+                "allow_home_delivery",
+                "updated_at",
+            ]
+        )
         return Response(
             ListingSerializer(listing, context=self.get_serializer_context()).data
         )

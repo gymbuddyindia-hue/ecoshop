@@ -78,8 +78,54 @@ class Listing(models.Model):
     # One-line reason captured on each pull, for the action log (§5 decision 4).
     pull_reason = models.CharField(max_length=255, blank=True)
 
+    # --- How this particular produce can reach the customer ---------------
+    #
+    # Set by a controller per listing, because the answer is per listing. A
+    # farmer who cannot get to town this week can still sell if buyers come to
+    # the farm; some department stock is collection-only; most things allow
+    # more than one. Three separate flags rather than one choice, since any
+    # combination is legitimate.
+    #
+    # A listing with none of them ticked cannot be bought and is kept out of
+    # the shop. That is deliberate: nobody should be able to order something
+    # with no agreed way of getting it to them. New listings therefore start
+    # closed and a controller opens them when approving.
+    allow_pickup_farmer = models.BooleanField(
+        "Customer collects from the farmer", default=False
+    )
+    allow_pickup_office = models.BooleanField(
+        "Customer collects from the Eco-Shop", default=False
+    )
+    allow_home_delivery = models.BooleanField(
+        "Delivered to the customer", default=False
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def delivery_options(self) -> list[str]:
+        """The ways this listing may be handed over, as DeliveryMethod values.
+
+        Named to read the same as the customer's question: how can I get it?
+        """
+        options = []
+        if self.allow_pickup_farmer:
+            options.append("pickup_farmer")
+        if self.allow_pickup_office:
+            options.append("pickup_office")
+        if self.allow_home_delivery:
+            options.append("home_delivery")
+        return options
+
+    @property
+    def is_sellable(self) -> bool:
+        """Whether a customer could actually complete a purchase of this.
+
+        Live is not enough on its own: with no way of handing it over, an
+        order for it could never be fulfilled, so the shop does not offer it.
+        """
+        return self.status == ListingStatus.LIVE and bool(self.delivery_options)
 
     class Meta:
         ordering = ["-created_at"]

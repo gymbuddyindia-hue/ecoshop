@@ -67,6 +67,23 @@ from .services import undo_delivery as undo_delivery_service
 
 # Fields a farmer may change on their own fulfilment (no deliverer assignment).
 FARMER_UPDATABLE_FIELDS = {"delivery_status"}
+
+# The steps that make sense for each kind of job. Delivered is the end of both:
+# it is the moment the produce reached the customer, however it travelled, and
+# every money and payout rule already keys off it.
+DELIVERY_STATUSES = {
+    DeliveryStatus.PENDING,
+    DeliveryStatus.ASSIGNED,
+    DeliveryStatus.OUT_FOR_DELIVERY,
+    DeliveryStatus.DELIVERED,
+    DeliveryStatus.CANCELLED,
+}
+COLLECTION_STATUSES = {
+    DeliveryStatus.PENDING,
+    DeliveryStatus.READY_TO_COLLECT,
+    DeliveryStatus.DELIVERED,
+    DeliveryStatus.CANCELLED,
+}
 CONTROLLER_ORDER_ACTIONS = {"collect_cash", "confirm_payment", "approve", "void"}
 
 # The two fields on a pincode that decide what a customer pays.
@@ -594,6 +611,27 @@ class FulfilmentViewSet(
         # through undo-delivery, where the Primary Controller decides. Without
         # this, the ordinary status dropdown would be a way around that.
         fulfilment = self.get_object()
+
+        # A collection and a delivery are different jobs with different steps.
+        # Sending "out for delivery" on produce the customer is collecting, or
+        # "ready to collect" on something being delivered, would leave the
+        # customer reading a status that describes the wrong journey.
+        requested_status = request.data.get("delivery_status")
+        if requested_status:
+            allowed = (
+                COLLECTION_STATUSES if fulfilment.is_collection else DELIVERY_STATUSES
+            )
+            if requested_status not in allowed:
+                return Response(
+                    {
+                        "detail": (
+                            "That step does not apply to this order. Produce the "
+                            "customer collects is marked ready and then handed "
+                            "over; a delivery is started and then delivered."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         moving_away = request.data.get("delivery_status") not in (
             None,
             DeliveryStatus.DELIVERED,

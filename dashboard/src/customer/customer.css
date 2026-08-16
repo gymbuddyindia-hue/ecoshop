@@ -531,3 +531,60 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
+
+/* Choosing how one cart line comes to you. Sits under the price, because it is
+   a property of that item rather than of the order. */
+.line-method {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+}
+.line-method .input {
+  padding: 0.45rem 0.55rem;
+  font-size: var(--text-sm);
+  min-height: 40px;
+}
+
+/* What is happening to each item, restated at checkout so nothing at the door
+   is a surprise. */
+.receive-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.receive-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+/* How one part of an order travels, on the order card. */
+.method-line {
+  margin-top: 0.25rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Where to go, when produce is collected from a farm. Boxed because it is an
+   instruction to act on, not another line of detail. */
+.collect-from {
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.collect-from a {
+  color: var(--color-accent);
+  font-weight: 600;
+}

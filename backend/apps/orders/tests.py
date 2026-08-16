@@ -65,6 +65,7 @@ class OrderFixtureMixin:
             catalogue_item=item, seller=seller, unit=self.unit,
             proposed_price=Decimal(price), approved_price=Decimal(price),
             stock_qty=Decimal(stock), status=status_,
+            allow_home_delivery=True,
         )
 
     def checkout_payload(self, items=None, mode=PaymentMode.COD_CASH):
@@ -725,6 +726,9 @@ class PickupOrderTests(OrderFixtureMixin, APITestCase):
         self.client.force_authenticate(self.customer)
 
     def _pickup(self, **extra):
+        # Collecting is possible only where a controller has allowed it.
+        self.listing_a.allow_pickup_office = True
+        self.listing_a.save(update_fields=["allow_pickup_office"])
         payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
         payload["fulfilment_method"] = "pickup"
         payload.update(extra)
@@ -1292,6 +1296,10 @@ class PerSellerDeliveryChargeTests(OrderFixtureMixin, APITestCase):
 
     def test_collection_is_never_charged_delivery(self):
         from .models import FulfilmentMethod
+
+        # Collecting is possible only where a controller has allowed it.
+        self.listing_a.allow_pickup_office = True
+        self.listing_a.save(update_fields=["allow_pickup_office"])
 
         self.client.force_authenticate(self.customer)
         payload = self.checkout_payload(items=[{"listing": self.listing_a.id, "qty": "1"}])
