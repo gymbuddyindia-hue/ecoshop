@@ -1,6 +1,7 @@
 # Eco-Shop: The Complete Guide
 
-**Makkaraparamba Eco Shop**
+**Eco-Shop**
+C/o Makkaraparamba Agricultural Office
 Department of Agriculture Development and Farmers' Welfare
 
 Built by GymBuddy India (Sanin Nisar Fahad)

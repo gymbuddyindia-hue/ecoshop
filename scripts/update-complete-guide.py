@@ -44,6 +44,24 @@ def find(document, text: str, occurrence: int = 1) -> Paragraph | None:
     return None
 
 
+def replace_text(document, old: str, new: str) -> bool:
+    """Swap one cover line for another, keeping its styling.
+
+    Only the runs are rewritten, so the paragraph keeps the font, size and
+    spacing the cover was designed with.
+    """
+    for paragraph in document.paragraphs:
+        if paragraph.text.strip() != old:
+            continue
+        if not paragraph.runs:
+            continue
+        paragraph.runs[0].text = new
+        for run in paragraph.runs[1:]:
+            run.text = ""
+        return True
+    return False
+
+
 def insert_before(anchor: Paragraph, blocks: list[tuple[str, str]]) -> None:
     """Put (style, text) paragraphs immediately before `anchor`, in order."""
     for style, text in blocks:
@@ -213,6 +231,17 @@ DELETING = [
         "they are signed out of their phone straight away and the old number "
         "stops working, so ring them and tell them the new number before saving "
         "it.",
+    ),
+]
+
+FARMER_TABS = [
+    ("Heading 2", "Finding your own listings"),
+    (
+        "Normal",
+        "Listings has two tabs. On sale and waiting is today's work. Refused and "
+        "withdrawn holds the ones the office turned down or took off sale, kept "
+        "so you can see what happened, but out of the way. Type in the search "
+        "box to find one by name.",
     ),
 ]
 
@@ -567,6 +596,23 @@ def main() -> int:
         marker="Using somebody else's phone?",
     ):
         changes.append("shared phones, for customers")
+
+    if add_section(
+        document,
+        before="When you have an order",
+        heading="Finding your own listings",
+        blocks=FARMER_TABS,
+    ):
+        changes.append("the farmer's listing tabs")
+
+    # The cover carried the old name; the app now says C/o everywhere. Renamed
+    # in place rather than inserted, so there is no anchor to pick wrongly.
+    if replace_text(
+        document,
+        "Makkaraparamba Eco Shop",
+        "C/o Makkaraparamba Agricultural Office",
+    ):
+        changes.append("the office name on the cover")
 
     if not changes:
         print("Already up to date. Nothing changed.")
