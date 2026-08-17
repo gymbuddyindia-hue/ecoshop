@@ -57,7 +57,7 @@ export function Cart() {
                   {/* How this item comes to them, asked per item because the
                       answer is per item. With one option there is nothing to
                       choose and it is stated rather than asked. */}
-                  {listing.delivery_options.length > 1 ? (
+                  {(listing.delivery_options ?? []).length > 1 ? (
                     <label className="line-method">
                       <span className="muted small">How do you want this?</span>
                       <select
@@ -76,7 +76,7 @@ export function Cart() {
                     </label>
                   ) : (
                     <div className="muted small">
-                      {DELIVERY_METHOD_LABELS[listing.delivery_options[0] ?? method]}
+                      {DELIVERY_METHOD_LABELS[listing.delivery_options?.[0] ?? method]}
                     </div>
                   )}
                 </div>

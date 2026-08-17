@@ -38,10 +38,23 @@ function defaultMethod(listing: Listing): DeliveryMethod {
   return options.length === 1 ? options[0] : (options[0] ?? 'home_delivery')
 }
 
+/** A cart line saved before a listing field existed can still be sitting in
+ *  someone's localStorage when that field ships, so what comes back out of
+ *  storage is backfilled rather than trusted as-is. */
+function sanitize(raw: unknown): CartLine[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((l): l is CartLine => !!l?.listing && typeof l.qty === 'number')
+    .map((l) => {
+      const listing = { ...l.listing, delivery_options: l.listing.delivery_options ?? [] }
+      return { ...l, listing, method: l.method ?? defaultMethod(listing) }
+    })
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+      return sanitize(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]'))
     } catch {
       return []
     }
