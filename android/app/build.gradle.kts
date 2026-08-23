@@ -107,7 +107,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     // QR generation for the department-UPI payment code shown at delivery.
     implementation("com.google.zxing:core:3.5.3")
     // Keystore-backed encrypted SharedPreferences for the JWT tokens.
