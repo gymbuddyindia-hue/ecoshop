@@ -1,4 +1,4 @@
-asgiref==3.11.1
+asgiref==3.12.1
 boto3==1.43.44
 dj-database-url==3.1.2
 django-storages==1.14.6
